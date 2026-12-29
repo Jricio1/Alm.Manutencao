@@ -778,8 +778,9 @@ const COOKIE_PREFIX = 'almox_mro_';
             // QR Label
             openQrLabelModal(id) {
                 const it = this.data.items.find(x => x.id === id); if (!it) return;
+                const cleanCode = String(it.code ?? '').trim();
                 const base = window.location.pathname.replace(/[^/]*$/, '');
-                const url = `${window.location.origin}${base}mobile-qr.html?req=${encodeURIComponent(String(it.code ?? '').trim())}`;
+                const url = `${window.location.origin}${base}mobile-qr.html?req=${encodeURIComponent(cleanCode)}`;
                 const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=2&ecc=M&data=${encodeURIComponent(url)}`;
                 this._labelUrl = url;
                 this._labelQrSrc = qrSrc;
@@ -791,7 +792,7 @@ const COOKIE_PREFIX = 'almox_mro_';
                 document.getElementById('modal-qr-label').classList.remove('hidden');
             },
             closeQrLabelModal() { document.getElementById('modal-qr-label').classList.add('hidden'); },
-            copyQrLabelLink() { const ta = document.createElement('textarea'); ta.value = this._labelUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); this.toast('Link copiado!'); },
+            copyQrLabelLink() { this.copyToClipboard(this._labelUrl, 'Link copiado!'); },
             printQrLabel() {
                 const w = window.open('', '_blank', 'width=400,height=480'); if (!w) return;
                 const src = this._labelQrSrc || `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=2&ecc=M&data=${encodeURIComponent(this._labelUrl)}`;
