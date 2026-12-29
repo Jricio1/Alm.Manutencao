@@ -844,7 +844,8 @@ const COOKIE_PREFIX = 'almox_mro_';
             markRequestDecided(id) {
                 const target = String(id ?? '').trim();
                 if (!target) return;
-                this.data.decidedRequestIds = Array.from(new Set([...(this.data.decidedRequestIds || []).map(String), target]));
+                const merged = Array.from(new Set([...(this.data.decidedRequestIds || []).map(String), target]));
+                this.data.decidedRequestIds = merged.slice(-1000);
                 this.data.pendingRequests = (this.data.pendingRequests || []).filter(r => String(r.id) !== target);
             },
             async notifyRemoteStatus(id, status) {
@@ -853,12 +854,6 @@ const COOKIE_PREFIX = 'almox_mro_';
                 if (!this.syncConfig.webhookUrl || !cleanId) return;
                 this.markRequestDecided(cleanId);
                 this.save();
-
-                const sep = this.syncConfig.webhookUrl.includes('?') ? '&' : '?';
-                const getUrl = `${this.syncConfig.webhookUrl}${sep}action=update_status&id=${encodeURIComponent(cleanId)}&status=${encodeURIComponent(cleanStatus)}&_t=${Date.now()}`;
-                try {
-                    await fetch(getUrl, { method: 'GET', mode: 'no-cors', cache: 'no-store' });
-                } catch {}
 
                 const payload = JSON.stringify({ action: 'update_status', id: cleanId, status: cleanStatus });
                 try {
@@ -869,7 +864,13 @@ const COOKIE_PREFIX = 'almox_mro_';
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                         body: payload
                     });
-                } catch {}
+                } catch {
+                    const sep = this.syncConfig.webhookUrl.includes('?') ? '&' : '?';
+                    const getUrl = `${this.syncConfig.webhookUrl}${sep}action=update_status&id=${encodeURIComponent(cleanId)}&status=${encodeURIComponent(cleanStatus)}&_t=${Date.now()}`;
+                    try {
+                        await fetch(getUrl, { method: 'GET', mode: 'no-cors', cache: 'no-store' });
+                    } catch {}
+                }
             },
             renderPendingRequests() {
                 const el = document.getElementById('pending-requests-container');
