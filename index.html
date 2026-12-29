@@ -439,6 +439,10 @@ const COOKIE_PREFIX = 'almox_mro_';
                 return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
             },
 
+            byId(id) {
+                return document.getElementById(id);
+            },
+
             setCookie(name, value, days = 30) {
                 try { document.cookie = `${name}=${encodeURIComponent(String(value ?? ''))}; max-age=${days * 86400}; path=/; SameSite=Lax`; } catch {}
             },
@@ -821,12 +825,16 @@ const COOKIE_PREFIX = 'almox_mro_';
             approvePendingRequest(id) {
                 const idx = this.data.pendingRequests.findIndex(r => r.id === id); if (idx === -1) return;
                 const req = this.data.pendingRequests[idx];
-                const it = this.data.items.find(i => String(i.code).toLowerCase() === String(req.code).toLowerCase());
-                if (!it || Number(it.qty || 0) < Number(req.qty || 0)) return this.toast('Item não encontrado ou saldo insuficiente.', true);
-                it.qty = Number(it.qty) - Number(req.qty);
-                this.data.exits.unshift({ id: `exit_${Date.now()}`, date: new Date().toISOString(), itemId: it.id, code: it.code, name: it.name, unit: it.unit || 'UN', qty: Number(req.qty), os: req.localUso || 'QR', requester: req.quemPegou || 'Mobile-QR' });
+                const reqCodeRaw = String(req.code ?? '').trim().toLowerCase();
+                const it = this.data.items.find(i => String(i.code ?? '').trim().toLowerCase() === reqCodeRaw);
+                const reqQty = Number(req.qty || 0);
+                if (!it) return this.toast(`Item [${req.code || '?'}] não encontrado no estoque do PC.`, true);
+                if (!Number.isFinite(reqQty) || reqQty <= 0) return this.toast('Quantidade inválida na requisição.', true);
+                if (Number(it.qty || 0) < reqQty) return this.toast(`Saldo insuficiente para [${it.code}] (saldo: ${it.qty}).`, true);
+                it.qty = Number(it.qty || 0) - reqQty;
+                this.data.exits.unshift({ id: `exit_${Date.now()}`, date: new Date().toISOString(), itemId: it.id, code: it.code, name: it.name, unit: it.unit || 'UN', qty: reqQty, os: req.localUso || 'QR', requester: req.quemPegou || 'Mobile-QR' });
                 this.data.pendingRequests.splice(idx, 1);
-                this.save(); this.renderAll(); this.toast('Requisição aprovada e baixada!');
+                this.save(); this.renderAll(); this.toast(`Requisição de [${it.code}] aprovada e baixada!`);
             },
             rejectPendingRequest(id) { this.data.pendingRequests = this.data.pendingRequests.filter(r => r.id !== id); this.save(); this.renderAll(); this.toast('Recusada.'); },
 
@@ -841,28 +849,83 @@ const COOKIE_PREFIX = 'almox_mro_';
                 document.getElementById('nf-items-tbody').innerHTML = this.nfDraftRows.map(r => `<tr><td><input class="nf-c w-20 px-2 py-1 border rounded" value="${this.esc(r.code)}"></td><td><input class="nf-n w-44 px-2 py-1 border rounded" value="${this.esc(r.name)}"></td><td><input class="nf-g w-24 px-2 py-1 border rounded" value="${this.esc(r.group)}"></td><td><input class="nf-l w-20 px-2 py-1 border rounded" value="${this.esc(r.location)}"></td><td><input class="nf-u w-12 px-2 py-1 border rounded text-center" value="${this.esc(r.unit)}"></td><td><input type="number" class="nf-q w-16 px-2 py-1 border rounded text-center" value="${r.qty}"></td><td><input type="number" step="any" class="nf-p w-20 px-2 py-1 border rounded text-right" value="${r.cost}"></td><td>—</td></tr>`).join('');
             },
             saveNfCadastro() {
-                const nf = document.getElementById('nf-numero').value.trim();
-                const sum = document.getElementById('nf-sum-existing').checked;
+                const nf = (this.byId('nf-numero')?.value || '').trim();
+                const sum = Boolean(this.byId('nf-sum-existing')?.checked);
                 const trs = Array.from(document.querySelectorAll('#nf-items-tbody tr'));
                 trs.forEach((tr, idx) => {
-                    const code = tr.querySelector('.nf-c').value.trim(), name = tr.querySelector('.nf-n').value.trim(), qty = Number(tr.querySelector('.nf-q').value || 0);
+                    const code = (tr.querySelector('.nf-c')?.value || '').trim();
+                    const name = (tr.querySelector('.nf-n')?.value || '').trim();
+                    const qty = Number(tr.querySelector('.nf-q')?.value || 0);
                     if (!code || !name || qty <= 0) return;
                     const ex = this.data.items.find(i => String(i.code).toLowerCase() === code.toLowerCase());
-                    if (ex) { ex.qty = sum ? Number(ex.qty || 0) + qty : qty; ex.name = name; }
-                    else this.data.items.unshift({ id: `nf_${Date.now()}_${idx}`, code, name, group: tr.querySelector('.nf-g').value.trim().toUpperCase() || 'GERAL', location: tr.querySelector('.nf-l').value.trim().toUpperCase() || nf, unit: tr.querySelector('.nf-u').value.trim().toUpperCase() || 'UN', qty, minQty: 3, cost: Number(tr.querySelector('.nf-p').value || 0) });
+                    if (ex) {
+                        ex.qty = sum ? Number(ex.qty || 0) + qty : qty;
+                        ex.name = name;
+                    } else {
+                        this.data.items.unshift({
+                            id: `nf_${Date.now()}_${idx}`,
+                            code,
+                            name,
+                            group: (tr.querySelector('.nf-g')?.value || 'GERAL').trim().toUpperCase(),
+                            location: (tr.querySelector('.nf-l')?.value || nf || '-').trim().toUpperCase(),
+                            unit: (tr.querySelector('.nf-u')?.value || 'UN').trim().toUpperCase(),
+                            qty,
+                            minQty: 3,
+                            cost: Number(tr.querySelector('.nf-p')?.value || 0)
+                        });
+                    }
                 });
-                this.save(); this.renderAll(); this.toast('NF salva!');
+                this.save();
+                this.renderAll();
+                this.toast('NF salva!');
             },
-            exportBackupJson() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(this.data, null, 2)], { type: 'application/json' })); a.download = 'backup-almoxarifado.json'; a.click(); },
+            exportBackupJson() {
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(new Blob([JSON.stringify(this.data, null, 2)], { type: 'application/json' }));
+                a.download = 'backup-almoxarifado.json';
+                a.click();
+            },
             importBackupJson(e) {
-                const f = e.target.files?.[0]; if (!f) return;
+                const f = e.target.files?.[0];
+                if (!f) return;
                 const rd = new FileReader();
-                rd.onload = () => { try { const p = JSON.parse(rd.result); const d = p.data || p; if (Array.isArray(d.items)) { this.data.items = d.items; this.data.exits = d.exits || []; this.data.pendingRequests = d.pendingRequests || []; this.save(); this.renderAll(); this.syncCatalogToRemote(false); this.toast('Backup restaurado!'); } } catch { this.toast('JSON inválido.', true); } };
+                rd.onload = () => {
+                    try {
+                        const p = JSON.parse(rd.result);
+                        const d = p.data || p;
+                        if (Array.isArray(d.items)) {
+                            this.data.items = d.items;
+                            this.data.exits = d.exits || [];
+                            this.data.pendingRequests = d.pendingRequests || [];
+                            this.save();
+                            this.renderAll();
+                            this.syncCatalogToRemote(false);
+                            this.toast('Backup restaurado!');
+                        }
+                    } catch {
+                        this.toast('JSON inválido.', true);
+                    }
+                };
                 rd.readAsText(f);
             },
-            saveSaidasPdf() { const w = window.open('', '_blank'); if (!w) return; w.document.write(`<pre>${this.esc(JSON.stringify(this.data.exits, null, 2))}</pre><script>window.onload=()=>window.print();<\/script>`); },
-            copyReorderList() { const txt = this.getAlerts().map(i => `[${i.code}] ${i.name} (${i.qty})`).join('\n'); const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); this.toast('Lista copiada!'); },
-            saveReorderPdf() { const w = window.open('', '_blank'); if (!w) return; w.document.write(`<pre>${this.esc(this.getAlerts().map(i => `[${i.code}] ${i.name} (${i.qty})`).join('\n'))}</pre><script>window.onload=()=>window.print();<\/script>`); },
+            copyToClipboard(text, message) {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                this.toast(message);
+            },
+            openPrintText(text) {
+                const w = window.open('', '_blank');
+                if (!w) return;
+                w.document.write(`<pre>${this.esc(text)}</pre><script>window.onload=()=>window.print();<\/script>`);
+                w.document.close();
+            },
+            saveSaidasPdf() { this.openPrintText(JSON.stringify(this.data.exits, null, 2)); },
+            copyReorderList() { this.copyToClipboard(this.getAlerts().map(i => `[${i.code}] ${i.name} (${i.qty})`).join('\n'), 'Lista copiada!'); },
+            saveReorderPdf() { this.openPrintText(this.getAlerts().map(i => `[${i.code}] ${i.name} (${i.qty})`).join('\n')); },
 
             bindShortcuts() {
                 document.addEventListener('keydown', e => {

@@ -9,6 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
     <script>
         if (window.tailwind) {
             tailwind.config = {
@@ -64,7 +65,13 @@
                 <div>
                     <label class="block font-bold text-slate-400 mb-1">Código ou Link do QR Code *</label>
                     <input id="mob-code" type="text" list="mob-items-list" oninput="mobileApp.syncPreview()" placeholder="Ex.: 035941 ou cole o link do QR" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
-                    <p id="mob-preview" class="text-[11px] text-amber-300 mt-1">Aguardando leitura ou código...</p>
+                    <div id="mob-active-item-card" class="mt-2 rounded-xl border border-amber-500/30 bg-slate-950/80 px-3 py-2.5 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-[10px] font-mono uppercase text-amber-400">Item sendo solicitado</p>
+                            <p id="mob-preview" class="text-xs font-bold text-slate-100 truncate">Aguardando leitura ou código...</p>
+                        </div>
+                        <span id="mob-preview-unit" class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono text-[10px] shrink-0">UN</span>
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -300,11 +307,7 @@ const mobileApp = {
             findCatalogItem(code) {
                 const target = String(code || '').trim().toLowerCase();
                 if (!target) return null;
-                const norm = s => String(s || '').trim().toLowerCase().replace(/^0+/, '');
-                return this.items.find(i =>
-                    String(i.code || '').trim().toLowerCase() === target ||
-                    norm(i.code) === norm(target)
-                ) || null;
+                return this.items.find(i => String(i.code || '').trim().toLowerCase() === target) || null;
             },
 
             addCurrentItemToBasket() {
@@ -376,8 +379,8 @@ const mobileApp = {
                             <input type="number" step="any" min="0.01" value="${this.esc(b.qty)}" onchange="mobileApp.updateBasketQty(${idx}, this.value)" class="w-16 px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 font-mono text-center">
                             <button type="button" onclick="mobileApp.removeBasketItem(${idx})" class="px-2 py-1 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 font-bold">✕</button>
                         </div>
-                    </div>
-                `).join('');
+            byId(id) {
+                return document.getElementById(id);
             },
 
             esc(s) {
@@ -385,81 +388,23 @@ const mobileApp = {
                     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
                 }[m]));
             },
-
-            toast(msg, err = false) {
-                const el = document.getElementById('mob-toast');
-                if (!el) return;
-                el.textContent = msg;
-                el.className = `fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl text-xs font-bold border shadow-2xl ${err ? 'bg-rose-950 border-rose-700 text-rose-200' : 'bg-slate-900 border-emerald-700 text-emerald-200'}`;
-                el.classList.remove('hidden');
-                clearTimeout(this._toastTimer);
-                this._toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
-            },
-
-            extractCode(raw) {
-                const v = String(raw || '').trim();
-                if (!v) return '';
-                try {
-                    const u = new URL(v);
-                    for (const k of ['req', 'codigo', 'code', 'item', 'qr']) {
-                        const val = u.searchParams.get(k);
-                        if (val) return decodeURIComponent(val).trim();
-                    }
-                    const hashMatch = (u.hash || '').match(/(?:req|codigo|code|item|qr)=([^&#]+)/i);
-                    if (hashMatch) return decodeURIComponent(hashMatch[1]).trim();
-                } catch {}
-                const m = v.match(/(?:req|codigo|code|item|qr)=([^&#\s]+)/i);
-                return m ? decodeURIComponent(m[1]).trim() : v;
-            },
-
-            bindParams() {
-                const params = new URLSearchParams(window.location.search);
-                const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
-                const raw =
-                    params.get('req') || params.get('codigo') || params.get('code') || params.get('item') || params.get('qr') ||
-                    hashParams.get('req') || hashParams.get('codigo') || hashParams.get('code') || hashParams.get('item') || hashParams.get('qr') ||
-                    '';
-                const code = this.extractCode(raw);
-                if (code) {
-                    const input = document.getElementById('mob-code');
-                    if (input) {
-                        input.value = code;
-                        input.dispatchEvent(new Event('input', { bubbles: true }));
-                    }
-                    this.syncPreview();
-                }
-            },
-
-            syncPreview() {
-                const input = document.getElementById('mob-code');
-                const preview = document.getElementById('mob-preview');
-                if (!input || !preview) return;
-                const code = this.extractCode(input.value);
-                if (!code) {
-                    preview.textContent = 'Aguardando leitura ou código...';
-                    return;
-                }
-                const found = this.findCatalogItem(code);
-                preview.textContent = found
-                    ? `${found.code} — ${found.name} (${found.unit || 'UN'})`
-                    : `Código ${code} preenchido (será conferido no PC)`;
-            },
-
             async submitRequest(e) {
                 e.preventDefault();
-                const localUso = document.getElementById('mob-local').value.trim();
-                const quemPegou = document.getElementById('mob-who').value.trim();
-                if (!localUso || !quemPegou) return;
+                const localUso = (this.byId('mob-local')?.value || '').trim();
+                const quemPegou = (this.byId('mob-who')?.value || '').trim();
+                if (!localUso || !quemPegou) {
+                    return this.toast('Preencha local de uso e quem pegou.', true);
+                }
 
-                let listToSend = this.basket.map(b => ({ ...b }));
-                if (!listToSend.length) {
-                    const code = this.extractCode(document.getElementById('mob-code').value);
-                    const qty = Number(document.getElementById('mob-qty').value || 0);
+                let entries = this.basket.map(b => ({ ...b }));
+                if (!entries.length) {
+                    const code = this.extractCode(this.byId('mob-code')?.value);
+                    const qty = Number(this.byId('mob-qty')?.value || 0);
                     if (!code || qty <= 0) {
-                        return this.toast('Adicione ao menos 1 item ou preencha código e quantidade.', true);
+                        return this.toast('Adicione itens à lista ou informe código e quantidade.', true);
                     }
                     const found = this.findCatalogItem(code);
-                    listToSend = [{
+                    entries = [{
                         itemId: found ? (found.id || '') : '',
                         code: found ? found.code : code,
                         name: found ? found.name : `Item QR ${code}`,
@@ -468,11 +413,10 @@ const mobileApp = {
                     }];
                 }
 
-                const batchId = `batch_${Date.now()}`;
-                const createdReqs = listToSend.map((entry, idx) => ({
-                    id: `qr_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
-                    batchId,
-                    date: new Date().toISOString(),
+                const now = new Date().toISOString();
+                const created = entries.map((entry, idx) => ({
+                    id: `req_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+                    date: now,
                     itemId: entry.itemId || '',
                     code: entry.code,
                     name: entry.name,
@@ -485,55 +429,49 @@ const mobileApp = {
                     synced: false
                 }));
 
-                this.queue.unshift(...createdReqs);
+                this.queue = [...created, ...this.queue];
                 this.saveQueue();
                 this.renderQueue();
-
-                let sentCount = 0;
-                for (const reqObj of createdReqs) {
-                    await this.sendOne(reqObj);
-                    if (reqObj.synced) sentCount += 1;
-                }
-                this.renderQueue();
-
                 this.clearBasket();
-                document.getElementById('mob-code').value = '';
-                document.getElementById('mob-qty').value = '1';
+                if (this.byId('mob-code')) this.byId('mob-code').value = '';
+                if (this.byId('mob-qty')) this.byId('mob-qty').value = '1';
                 this.syncPreview();
-                this.toast(sentCount === createdReqs.length
-                    ? `${createdReqs.length} item(ns) enviado(s) para o PC!`
-                    : `${createdReqs.length} item(ns) salvo(s) na fila offline.`);
-            },
 
-            async sendOne(reqObj) {
-                if (!this.webhookUrl) return;
-                try {
-                    await fetch(this.webhookUrl, {
-                        method: 'POST',
-                        mode: 'no-cors',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ action: 'create_request', request: reqObj })
-                    });
-                    reqObj.synced = true;
-                    this.saveQueue();
-                } catch {}
+                await this.flushQueue(false);
+                this.toast(`${created.length} solicitação(ões) registrada(s).`);
             },
 
             async flushQueue(showToast = false) {
-                if (!this.webhookUrl) {
-                    if (showToast) this.toast('Configure a URL do Webhook primeiro.', true);
+                const pending = this.queue.filter(r => !r.synced);
+                if (!pending.length) {
+                    if (showToast) this.toast('Nenhuma solicitação pendente na fila.');
                     return;
                 }
-                let sentNow = 0;
-                for (const r of this.queue) {
-                    if (!r.synced) {
-                        await this.sendOne(r);
-                        if (r.synced) sentNow += 1;
+                if (!this.webhookUrl) {
+                    if (showToast) this.toast('Configure o Webhook para sincronizar.', true);
+                    return;
+                }
+
+                let sentCount = 0;
+                for (const req of pending) {
+                    try {
+                        await fetch(this.webhookUrl, {
+                            method: 'POST',
+                            mode: 'no-cors',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ action: 'create_request', request: req })
+                        });
+                        req.synced = true;
+                        sentCount += 1;
+                    } catch {
+                        break;
                     }
                 }
+
+                this.saveQueue();
                 this.renderQueue();
                 if (showToast) {
-                    this.toast(sentNow ? `${sentNow} solicitação(ões) enviada(s).` : 'Fila sincronizada.');
+                    this.toast(sentCount > 0 ? `${sentCount} requisição(ões) sincronizada(s).` : 'Falha ao sincronizar fila.', sentCount === 0);
                 }
             },
 
@@ -579,45 +517,77 @@ const mobileApp = {
             },
 
             async openScanner() {
+                this.closeScanner();
                 document.getElementById('mob-scanner-modal').classList.remove('hidden');
                 if (window.lucide) lucide.createIcons();
                 const statusEl = document.getElementById('mob-scanner-status');
+                const video = document.getElementById('mob-video');
                 if (!navigator.mediaDevices?.getUserMedia) {
                     statusEl.textContent = 'Câmera indisponível. Digite o código no campo principal.';
                     return;
                 }
                 try {
-                    this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-                    const video = document.getElementById('mob-video');
-                    video.srcObject = this.stream;
-                    if ('BarcodeDetector' in window) {
-                        const det = new BarcodeDetector({ formats: ['qr_code'] });
-                        const loop = async () => {
-                            if (!this.stream) return;
-                            try {
-                                const res = await det.detect(video);
-                                if (res.length && res[0].rawValue) {
-                                    const code = this.extractCode(res[0].rawValue);
-                                    const addToBasket = Boolean(document.getElementById('mob-scan-add-basket')?.checked);
-                                    document.getElementById('mob-code').value = code;
-                                    this.syncPreview();
-                                    this.closeScanner();
-                                    if (addToBasket) {
-                                        this.addCurrentItemToBasket();
-                                    } else {
-                                        this.toast('QR Code lido!');
-                                    }
-                                    return;
-                                }
-                            } catch {}
-                            this.rafId = requestAnimationFrame(loop);
-                        };
-                        this.rafId = requestAnimationFrame(loop);
-                    } else {
-                        statusEl.textContent = 'Leitor automático não suportado neste navegador. Digite ou cole o código.';
+                    statusEl.textContent = 'Iniciando câmera...';
+                    let stream = null;
+                    try {
+                        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+                    } catch {
+                        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
                     }
+                    this.stream = stream;
+                    video.srcObject = stream;
+                    await video.play().catch(() => {});
+
+                    const onDetected = (rawValue) => {
+                        const code = this.extractCode(rawValue);
+                        if (!code) return;
+                        const addToBasket = Boolean(document.getElementById('mob-scan-add-basket')?.checked);
+                        document.getElementById('mob-code').value = code;
+                        this.syncPreview();
+                        this.closeScanner();
+                        if (addToBasket) {
+                            this.addCurrentItemToBasket();
+                        } else {
+                            this.toast(`QR Code lido: ${code}`);
+                        }
+                    };
+
+                    const hasBarcodeDetector = 'BarcodeDetector' in window;
+                    const detector = hasBarcodeDetector ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+                    const loop = async () => {
+                        if (!this.stream) return;
+                        try {
+                            if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+                                if (detector) {
+                                    const res = await detector.detect(video);
+                                    if (res && res.length && res[0].rawValue) {
+                                        onDetected(res[0].rawValue);
+                                        return;
+                                    }
+                                }
+                                if (typeof window.jsQR === 'function' && ctx) {
+                                    canvas.width = video.videoWidth;
+                                    canvas.height = video.videoHeight;
+                                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                                    const qr = window.jsQR(imgData.data, imgData.width, imgData.height);
+                                    if (qr && qr.data) {
+                                        onDetected(qr.data);
+                                        return;
+                                    }
+                                }
+                            }
+                        } catch {}
+                        this.rafId = requestAnimationFrame(loop);
+                    };
+
+                    statusEl.textContent = 'Aponte a câmera para o QR Code.';
+                    this.rafId = requestAnimationFrame(loop);
                 } catch {
-                    statusEl.textContent = 'Permissão de câmera negada ou indisponível.';
+                    statusEl.textContent = 'Permissão de câmera negada ou indisponível (verifique HTTPS).';
                 }
             },
 
@@ -627,6 +597,11 @@ const mobileApp = {
                 if (this.stream) {
                     this.stream.getTracks().forEach(t => t.stop());
                     this.stream = null;
+                }
+                const video = document.getElementById('mob-video');
+                if (video) {
+                    video.pause();
+                    video.srcObject = null;
                 }
                 document.getElementById('mob-scanner-modal')?.classList.add('hidden');
             }
