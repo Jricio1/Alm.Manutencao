@@ -2,171 +2,377 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Solicitar Material via QR — Almoxarifado</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Solicitar Material via QR — Almoxarifado Mobile</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
     <script>
         if (window.tailwind) {
             tailwind.config = {
                 darkMode: 'class',
-                theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } }
+                theme: {
+                    extend: {
+                        fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+                    }
+                }
             };
         }
     </script>
     <style>
-        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; margin: 0; }
+        /* Design tokens & acessibilidade para turno noturno / uso com uma mão */
+        :root {
+            --bg-canvas: #090d16;
+            --bg-surface: #111827;
+            --bg-elevated: #182235;
+            --border-subtle: rgba(148, 163, 184, 0.18);
+            --accent-amber: #f59e0b;
+            --accent-emerald: #10b981;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background: radial-gradient(circle at top, rgba(245, 158, 11, 0.08), transparent 42%), var(--bg-canvas);
+            color: #f8fafc;
+            margin: 0;
+            padding-bottom: calc(92px + env(safe-area-inset-bottom));
+            -webkit-tap-highlight-color: transparent;
+        }
+
         .hidden { display: none !important; }
+
+        /* Moldura de mira para leitura de QR Code */
+        .scanner-reticle {
+            position: relative;
+            overflow: hidden;
+            border-radius: 1rem;
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            background: #020617;
+        }
+
+        .scanner-reticle::after {
+            content: "";
+            position: absolute;
+            inset: 14%;
+            border: 2px solid rgba(245, 158, 11, 0.75);
+            border-radius: 0.75rem;
+            box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.45);
+            pointer-events: none;
+        }
+
+        .scan-line {
+            position: absolute;
+            left: 16%;
+            right: 16%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #fbbf24, transparent);
+            box-shadow: 0 0 12px #f59e0b;
+            animation: scanSweep 2.2s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        @keyframes scanSweep {
+            0%, 100% { top: 18%; opacity: 0.5; }
+            50% { top: 80%; opacity: 1; }
+        }
+
+        /* Animação suave para bottom sheets e cards */
+        .sheet-enter {
+            animation: sheetUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        @keyframes sheetUp {
+            from { transform: translateY(18px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        /* Chips de preenchimento rápido */
+        .chip-btn {
+            min-height: 40px;
+            border-radius: 9999px;
+            padding: 0.35rem 0.85rem;
+            font-size: 0.75rem;
+            font-weight: 700;
+            border: 1px solid rgba(148, 163, 184, 0.24);
+            background: rgba(30, 41, 59, 0.75);
+            color: #e2e8f0;
+            transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .chip-btn:active { transform: scale(0.96); }
+        .chip-btn.is-selected {
+            border-color: #f59e0b;
+            background: rgba(245, 158, 11, 0.2);
+            color: #fde68a;
+        }
+
+        /* Alto contraste opcional para ambientes muito claros ou baixa visão */
+        body.high-contrast {
+            --bg-canvas: #000000;
+            --bg-surface: #0b0b0b;
+            --bg-elevated: #141414;
+            --border-subtle: rgba(255, 255, 255, 0.45);
+            background: #000000;
+        }
     </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen antialiased flex flex-col">
-    <!-- Cabeçalho Mobile -->
-    <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800">
+<body class="min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
+
+    <!-- Topo compacto e acessível -->
+    <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/90">
         <div class="max-w-xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2.5 min-w-0">
-                <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
                     <i data-lucide="qr-code" class="w-5 h-5"></i>
                 </div>
                 <div class="min-w-0">
-                    <h1 class="text-sm font-extrabold truncate">Solicitação Mobile QR</h1>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-sm font-extrabold tracking-tight truncate">Almoxarifado QR</h1>
+                        <span id="mob-net-pill" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                            ONLINE
+                        </span>
+                    </div>
                     <p id="mob-sync-status" class="text-[11px] text-slate-400 truncate">Fila offline ativa</p>
                 </div>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-                <button type="button" onclick="mobileApp.openScanner()" class="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 transition active:scale-95">
-                    Ler QR
+
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="mobileApp.toggleContrast()" aria-label="Alternar alto contraste" title="Alto contraste" class="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-600 flex items-center justify-center text-slate-200 active:scale-95 transition">
+                    <i data-lucide="contrast" class="w-4 h-4"></i>
                 </button>
-                <button type="button" onclick="mobileApp.openSyncModal()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 transition active:scale-95">
-                    Webhook
+                <button type="button" onclick="mobileApp.openSyncModal()" aria-label="Configurar Webhook" title="Webhook" class="w-10 h-10 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-600 flex items-center justify-center text-slate-200 active:scale-95 transition">
+                    <i data-lucide="settings-2" class="w-4 h-4"></i>
                 </button>
             </div>
         </div>
+
+        <!-- Barra de progresso de preenchimento da requisição -->
+        <div class="h-1 w-full bg-slate-900">
+            <div id="mob-progress-bar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all duration-300" style="width: 25%"></div>
+        </div>
     </header>
 
-    <!-- Conteúdo Principal -->
-    <main class="flex-1 max-w-xl w-full mx-auto px-4 py-5 space-y-5">
-        <section class="rounded-2xl border border-amber-500/40 bg-slate-900/90 p-5 space-y-4 shadow-xl">
-            <div class="flex items-start justify-between gap-2">
-                <div>
-                    <span class="text-[11px] font-mono uppercase text-amber-400">App Separado • Turno Noturno</span>
-                    <h2 class="text-base font-extrabold">Montar Requisição para o PC</h2>
-                    <p class="text-xs text-slate-400">Adicione 1 ou mais itens (inclusive lendo QR Codes em sequência) e envie tudo de uma vez.</p>
-                </div>
-                <button type="button" onclick="mobileApp.fetchCatalog(true)" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0" title="Atualizar catálogo via Webhook">
-                    Catálogo
-                </button>
-            </div>
+    <!-- Conteúdo Principal em Etapas Visuais -->
+    <main class="max-w-xl mx-auto px-4 pt-4 space-y-4">
 
-            <div class="space-y-3 text-xs">
-                <div>
-                    <label class="block font-bold text-slate-400 mb-1">Código ou Link do QR Code *</label>
-                    <input id="mob-code" type="text" list="mob-items-list" oninput="mobileApp.syncPreview()" placeholder="Ex.: 035941 ou cole o link do QR" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
-                    <div id="mob-active-item-card" class="mt-2 rounded-xl border border-amber-500/30 bg-slate-950/80 px-3 py-2.5 flex items-center justify-between gap-2">
-                        <div class="min-w-0">
-                            <p class="text-[10px] font-mono uppercase text-amber-400">Item sendo solicitado</p>
-                            <p id="mob-preview" class="text-xs font-bold text-slate-100 truncate">Aguardando leitura ou código...</p>
-                        </div>
-                        <span id="mob-preview-unit" class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono text-[10px] shrink-0">UN</span>
-                    </div>
-                </div>
+        <!-- VIEW 1: SOLICITAR (Scanner + Item + Cesta + Destino) -->
+        <section id="view-solicitar" class="space-y-4">
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <!-- Hero Action: Leitura rápida de QR -->
+            <div class="rounded-3xl border border-amber-500/35 bg-slate-900/90 p-4 shadow-xl space-y-3">
+                <div class="flex items-center justify-between gap-2">
                     <div>
-                        <label class="block font-bold text-slate-400 mb-1">Quantidade *</label>
-                        <input id="mob-qty" type="number" step="any" min="0.01" value="1" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <p class="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">Etapa 1 • Identificar Peça</p>
+                        <h2 class="text-base font-extrabold text-white">Ler QR ou Buscar Código</h2>
                     </div>
-                    <div class="flex items-end">
-                        <button type="button" onclick="mobileApp.addCurrentItemToBasket()" class="w-full px-4 py-2.5 rounded-xl font-bold bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30 transition active:scale-95">
-                            + Adicionar à Lista
+                    <button type="button" onclick="mobileApp.fetchCatalog(true)" class="min-h-[38px] px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 inline-flex items-center gap-1.5 active:scale-95 transition">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>Catálogo</span>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                    <button type="button" onclick="mobileApp.openScanner()" class="sm:col-span-5 min-h-[52px] px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 active:scale-[0.98] transition">
+                        <i data-lucide="camera" class="w-5 h-5"></i>
+                        <span>Escanear QR</span>
+                    </button>
+
+                    <div class="sm:col-span-7 relative">
+                        <input
+                            id="mob-code"
+                            type="text"
+                            inputmode="search"
+                            list="mob-items-list"
+                            oninput="mobileApp.syncPreview()"
+                            placeholder="Código (ex.: 035941) ou URL..."
+                            aria-label="Código ou link do QR Code"
+                            class="w-full min-h-[52px] px-4 pr-10 rounded-2xl bg-slate-950/90 border border-slate-700 font-mono text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        >
+                        <button type="button" onclick="mobileApp.clearCodeInput()" aria-label="Limpar código" class="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center">
+                            <i data-lucide="x" class="w-4 h-4"></i>
                         </button>
                     </div>
                 </div>
 
-                <!-- Lista / Cesta de múltiplos itens -->
-                <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3 space-y-2">
-                    <div class="flex items-center justify-between">
-                        <span class="font-extrabold uppercase tracking-wider text-[11px] text-slate-300">Itens na Requisição (<span id="mob-basket-count">0</span>)</span>
-                        <button type="button" onclick="mobileApp.clearBasket()" class="text-[11px] text-slate-400 hover:text-rose-300">Limpar lista</button>
+                <!-- Cartão de destaque do item ativo -->
+                <div id="mob-active-item-card" class="rounded-2xl border border-slate-800 bg-slate-950/85 p-3.5 flex items-center justify-between gap-3">
+                    <div class="min-w-0 space-y-0.5">
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold">Item selecionado</span>
+                            <span id="mob-preview-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-slate-800 text-slate-300">AGUARDANDO</span>
+                        </div>
+                        <p id="mob-preview" class="text-sm font-bold text-slate-100 truncate">Aponte a câmera ou digite o código</p>
+                        <p id="mob-preview-meta" class="text-[11px] text-slate-400 truncate">Local de estoque: —</p>
                     </div>
-                    <div id="mob-basket-list" class="space-y-2"></div>
+                    <span id="mob-preview-unit" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-amber-300 font-mono text-xs font-bold shrink-0">UN</span>
                 </div>
 
-                <form onsubmit="mobileApp.submitRequest(event)" class="space-y-3 pt-1">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block font-bold text-slate-400 mb-1">Local de uso / O.S. *</label>
-                            <input id="mob-local" type="text" required placeholder="Ex.: UH 410 / Casa de Máquinas" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
-                        </div>
-                        <div>
-                            <label class="block font-bold text-slate-400 mb-1">Quem pegou *</label>
-                            <input id="mob-who" type="text" required placeholder="Nome do funcionário" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
-                        </div>
+                <!-- Controle tátil de quantidade + adicionar à cesta -->
+                <div class="grid grid-cols-12 gap-2 pt-1">
+                    <div class="col-span-5 flex items-center rounded-2xl bg-slate-950 border border-slate-700 overflow-hidden">
+                        <button type="button" onclick="mobileApp.stepQty(-1)" aria-label="Diminuir quantidade" class="w-12 h-12 flex items-center justify-center text-slate-200 hover:bg-slate-800 active:bg-slate-700 font-bold text-lg">
+                            −
+                        </button>
+                        <input id="mob-qty" type="number" step="any" min="0.01" value="1" aria-label="Quantidade" class="w-full bg-transparent text-center font-mono font-extrabold text-base text-white focus:outline-none">
+                        <button type="button" onclick="mobileApp.stepQty(1)" aria-label="Aumentar quantidade" class="w-12 h-12 flex items-center justify-center text-slate-200 hover:bg-slate-800 active:bg-slate-700 font-bold text-lg">
+                            +
+                        </button>
                     </div>
 
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
-                        <a href="index.html" class="px-3.5 py-2.5 rounded-xl font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Sistema PC</a>
-                        <button type="submit" class="px-5 py-2.5 rounded-xl font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition active:scale-95">Enviar Solicitação</button>
-                    </div>
-                </form>
+                    <button type="button" onclick="mobileApp.addCurrentItemToBasket()" class="col-span-7 min-h-[48px] px-4 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-extrabold text-sm inline-flex items-center justify-center gap-2 active:scale-[0.98] transition">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span>Adicionar à Cesta</span>
+                    </button>
+                </div>
             </div>
+
+            <!-- Etapa 2: Cesta de Múltiplos Itens -->
+            <div class="rounded-3xl border border-slate-800 bg-slate-900/90 p-4 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] font-mono uppercase tracking-wider text-sky-400 font-bold">Etapa 2 • Cesta</span>
+                        <span id="mob-basket-count" class="px-2 py-0.5 rounded-full text-xs font-mono font-extrabold bg-sky-500/20 text-sky-300">0</span>
+                    </div>
+                    <button type="button" onclick="mobileApp.clearBasket()" class="text-xs font-semibold text-slate-400 hover:text-rose-300 transition">
+                        Limpar cesta
+                    </button>
+                </div>
+
+                <div id="mob-basket-list" class="space-y-2"></div>
+            </div>
+
+            <!-- Etapa 3: Destino e Responsável com atalhos rápidos -->
+            <form id="mob-request-form" onsubmit="mobileApp.submitRequest(event)" class="rounded-3xl border border-slate-800 bg-slate-900/90 p-4 space-y-4">
+                <div>
+                    <p class="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold">Etapa 3 • Destino & Responsável</p>
+                    <h2 class="text-base font-extrabold text-white">Onde será aplicado?</h2>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="mob-local" class="block text-xs font-bold text-slate-300">Local de uso / O.S. *</label>
+                    <input id="mob-local" type="text" required oninput="mobileApp.updateProgress()" placeholder="Ex.: UH 410, Casa de Máquinas, Lavanderia" class="w-full min-h-[48px] px-4 rounded-2xl bg-slate-950/90 border border-slate-700 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    <div id="mob-recent-locals" class="flex flex-wrap gap-1.5 pt-1"></div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="mob-who" class="block text-xs font-bold text-slate-300">Quem pegou / Técnico *</label>
+                    <input id="mob-who" type="text" required oninput="mobileApp.updateProgress()" placeholder="Nome do funcionário" class="w-full min-h-[48px] px-4 rounded-2xl bg-slate-950/90 border border-slate-700 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    <div id="mob-recent-techs" class="flex flex-wrap gap-1.5 pt-1"></div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 pt-1">
+                    <a href="index.html" class="min-h-[48px] px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs inline-flex items-center gap-1.5 transition">
+                        <i data-lucide="monitor" class="w-4 h-4"></i>
+                        <span>Painel PC</span>
+                    </a>
+                    <button type="submit" class="flex-1 min-h-[52px] px-5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 active:scale-[0.98] transition">
+                        <i data-lucide="send" class="w-4 h-4"></i>
+                        <span id="mob-submit-label">Enviar Solicitação</span>
+                    </button>
+                </div>
+            </form>
         </section>
 
-        <section class="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3">
-            <div class="flex items-center justify-between gap-2">
-                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Fila / Histórico deste Aparelho</h3>
-                <div class="flex items-center gap-2">
-                    <button type="button" onclick="mobileApp.clearSentHistory()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300">Limpar enviadas</button>
-                    <button type="button" onclick="mobileApp.flushQueue(true)" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500/20 text-sky-300 hover:bg-sky-500/30">Sincronizar agora</button>
+        <!-- VIEW 2: FILA / HISTÓRICO -->
+        <section id="view-fila" class="hidden space-y-3">
+            <div class="rounded-3xl border border-slate-800 bg-slate-900/90 p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-extrabold uppercase tracking-wider text-slate-200">Fila & Histórico do Aparelho</h2>
+                        <p class="text-[11px] text-slate-400">Pedidos offline são reenviados automaticamente ao reconectar.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="mobileApp.clearSentHistory()" class="min-h-[38px] px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300">
+                            Limpar enviadas
+                        </button>
+                        <button type="button" onclick="mobileApp.flushQueue(true)" class="min-h-[38px] px-3 rounded-xl text-xs font-bold bg-sky-500/20 text-sky-300 hover:bg-sky-500/30">
+                            Sincronizar
+                        </button>
+                    </div>
                 </div>
+                <div id="mob-queue-list" class="space-y-2 text-xs"></div>
             </div>
-            <div id="mob-queue-list" class="space-y-2 text-xs"></div>
         </section>
     </main>
 
+    <!-- Barra inferior fixa (navegação por polegar) -->
+    <nav aria-label="Navegação mobile" class="fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 pb-[env(safe-area-inset-bottom)]">
+        <div class="max-w-xl mx-auto grid grid-cols-3 gap-1 p-2">
+            <button type="button" data-nav="solicitar" onclick="mobileApp.switchView('solicitar')" class="nav-bottom-btn min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold bg-amber-500/15 text-amber-300">
+                <i data-lucide="clipboard-plus" class="w-4 h-4"></i>
+                <span>Solicitar</span>
+            </button>
+            <button type="button" onclick="mobileApp.openScanner()" class="min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-extrabold bg-amber-500 text-slate-950 shadow-md">
+                <i data-lucide="qr-code" class="w-4 h-4"></i>
+                <span>Ler QR</span>
+            </button>
+            <button type="button" data-nav="fila" onclick="mobileApp.switchView('fila')" class="nav-bottom-btn relative min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold text-slate-400 hover:text-slate-200">
+                <i data-lucide="layers" class="w-4 h-4"></i>
+                <span>Fila</span>
+                <span id="mob-nav-badge" class="hidden absolute top-1.5 right-6 px-1.5 py-0.2 rounded-full text-[9px] font-mono font-extrabold bg-amber-500 text-slate-950">0</span>
+            </button>
+        </div>
+    </nav>
+
     <datalist id="mob-items-list"></datalist>
 
-    <!-- Modal Scanner QR -->
-    <div id="mob-scanner-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl">
+    <!-- Bottom Sheet / Modal Scanner QR -->
+    <div id="mob-scanner-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="sheet-enter bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl max-w-md w-full p-5 space-y-3 shadow-2xl">
             <div class="flex items-center justify-between">
-                <h3 class="text-sm font-extrabold">Ler QR Code</h3>
-                <button type="button" onclick="mobileApp.closeScanner()" class="p-1.5 rounded-lg hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+                <div>
+                    <h3 class="text-sm font-extrabold">Leitor de QR Code</h3>
+                    <p id="mob-scanner-status" class="text-xs text-slate-400">Aponte a câmera para o QR Code.</p>
+                </div>
+                <button type="button" onclick="mobileApp.closeScanner()" aria-label="Fechar scanner" class="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
             </div>
-            <video id="mob-video" class="w-full aspect-video rounded-xl bg-black object-cover" autoplay playsinline muted></video>
-            <p id="mob-scanner-status" class="text-xs text-slate-400">Aponte a câmera para o QR Code.</p>
+
+            <div class="scanner-reticle aspect-video flex items-center justify-center">
+                <div class="scan-line"></div>
+                <video id="mob-video" class="w-full h-full object-cover" autoplay playsinline muted></video>
+            </div>
+
             <div class="flex items-center justify-between gap-2 pt-1">
-                <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                    <input id="mob-scan-add-basket" type="checkbox" checked class="rounded border-slate-600 text-amber-500 focus:ring-amber-500">
-                    <span>Adicionar direto à lista ao ler</span>
+                <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer min-h-[40px]">
+                    <input id="mob-scan-add-basket" type="checkbox" checked class="w-4 h-4 rounded border-slate-600 text-amber-500 focus:ring-amber-500">
+                    <span>Adicionar à cesta ao ler</span>
                 </label>
-                <button type="button" onclick="mobileApp.closeScanner()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800">Fechar</button>
+                <button type="button" onclick="mobileApp.closeScanner()" class="min-h-[40px] px-4 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700">
+                    Fechar
+                </button>
             </div>
         </div>
     </div>
 
     <!-- Modal Webhook -->
-    <div id="mob-sync-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl">
+    <div id="mob-sync-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="sheet-enter bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-3xl max-w-md w-full p-5 space-y-3 shadow-2xl">
             <div class="flex items-center justify-between">
                 <h3 class="text-sm font-extrabold">URL do Apps Script / Webhook</h3>
-                <button type="button" onclick="mobileApp.closeSyncModal()" class="p-1.5 rounded-lg hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+                <button type="button" onclick="mobileApp.closeSyncModal()" aria-label="Fechar configuração" class="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
             </div>
             <form onsubmit="mobileApp.saveSync(event)" class="space-y-3 text-xs">
-                <input id="mob-webhook-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500">
+                <input id="mob-webhook-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500">
                 <p class="text-[11px] text-slate-400">Use a mesma URL configurada no <code class="font-mono">index.html</code> do PC.</p>
                 <div class="flex justify-end gap-2">
-                    <button type="button" onclick="mobileApp.closeSyncModal()" class="px-4 py-2 rounded-xl font-bold bg-slate-800">Cancelar</button>
-                    <button type="submit" class="px-4 py-2 rounded-xl font-bold bg-sky-500 text-slate-950">Salvar</button>
+                    <button type="button" onclick="mobileApp.closeSyncModal()" class="min-h-[42px] px-4 rounded-xl font-bold bg-slate-800">Cancelar</button>
+                    <button type="submit" class="min-h-[42px] px-5 rounded-xl font-bold bg-sky-500 text-slate-950">Salvar</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <div id="mob-toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl text-xs font-bold border bg-slate-900 border-emerald-700 text-emerald-200 shadow-2xl"></div>
+    <!-- Toast acessível -->
+    <div id="mob-toast" role="status" aria-live="polite" class="hidden fixed bottom-24 inset-x-4 sm:inset-x-auto sm:right-5 z-50 max-w-sm sm:ml-auto px-4 py-3 rounded-2xl text-xs font-bold border bg-slate-900 border-emerald-600/60 text-emerald-200 shadow-2xl"></div>
 
     <script>
         const STORAGE_KEYS_CANDIDATES = ['almoxarifado_manutencao_v3', 'mro_almox_v2_data'];
@@ -174,32 +380,114 @@
         const CATALOG_CACHE_KEY = 'mro_mobile_qr_catalog_v1';
         const QUEUE_KEY = 'mro_mobile_qr_queue_v1';
         const BASKET_KEY = 'mro_mobile_qr_basket_v1';
-// URL padrão fixa do Apps Script para que TODOS os celulares já abram configurados:
-const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbwfzLJoQ1GIc6pfsGmtbXhk0JtmmaTrMT_dwRYaNPzp7zAL1u6QW4CccmRgFUjC50TI/exec';
+        const RECENTS_KEY = 'mro_mobile_qr_recents_v1';
+        const CONTRAST_KEY = 'mro_mobile_qr_contrast_v1';
+        const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbwfzLJoQ1GIc6pfsGmtbXhk0JtmmaTrMT_dwRYaNPzp7zAL1u6QW4CccmRgFUjC50TI/exec';
 
-const mobileApp = {
+        const mobileApp = {
             items: [],
             queue: [],
             basket: [],
+            recents: { locals: [], techs: [] },
             webhookUrl: '',
             stream: null,
             rafId: null,
             _toastTimer: null,
 
             init() {
+                this.initContrast();
                 this.loadCatalogAndSync();
                 this.loadQueue();
                 this.loadBasket();
+                this.loadRecents();
                 this.bindParams();
+                this.renderRecents();
                 this.renderBasket();
                 this.renderQueue();
+                this.updateNetPill();
+                this.updateProgress();
                 this.fetchCatalog(false);
                 this.flushQueue(false);
+
                 window.addEventListener('online', () => {
+                    this.updateNetPill();
                     this.toast('Conexão restabelecida. Sincronizando fila...');
                     this.flushQueue(false);
                 });
+                window.addEventListener('offline', () => this.updateNetPill());
+                window.addEventListener('hashchange', () => this.bindParams());
+                window.addEventListener('popstate', () => this.bindParams());
+
                 if (window.lucide) lucide.createIcons();
+            },
+
+            byId(id) { return document.getElementById(id); },
+
+            esc(s) {
+                return String(s ?? '').replace(/[&<>"']/g, m => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                }[m]));
+            },
+
+            initContrast() {
+                try {
+                    if (localStorage.getItem(CONTRAST_KEY) === '1') {
+                        document.body.classList.add('high-contrast');
+                    }
+                } catch {}
+            },
+
+            toggleContrast() {
+                const active = document.body.classList.toggle('high-contrast');
+                try { localStorage.setItem(CONTRAST_KEY, active ? '1' : '0'); } catch {}
+                this.toast(active ? 'Alto contraste ativado.' : 'Contraste padrão restaurado.');
+            },
+
+            updateNetPill() {
+                const pill = this.byId('mob-net-pill');
+                if (!pill) return;
+                const online = navigator.onLine !== false;
+                pill.className = online
+                    ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                    : 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+                pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${online ? 'bg-emerald-400' : 'bg-amber-400'}"></span>${online ? 'ONLINE' : 'OFFLINE'}`;
+            },
+
+            switchView(view) {
+                const isFila = view === 'fila';
+                this.byId('view-solicitar')?.classList.toggle('hidden', isFila);
+                this.byId('view-fila')?.classList.toggle('hidden', !isFila);
+                document.querySelectorAll('.nav-bottom-btn').forEach(btn => {
+                    const active = btn.dataset.nav === view;
+                    btn.classList.toggle('bg-amber-500/15', active);
+                    btn.classList.toggle('text-amber-300', active);
+                    btn.classList.toggle('text-slate-400', !active);
+                });
+                if (window.lucide) lucide.createIcons();
+            },
+
+            stepQty(delta) {
+                const input = this.byId('mob-qty');
+                if (!input) return;
+                const next = Math.max(1, (Number(input.value) || 0) + delta);
+                input.value = String(next);
+            },
+
+            clearCodeInput() {
+                const input = this.byId('mob-code');
+                if (!input) return;
+                input.value = '';
+                input.focus();
+                this.syncPreview();
+            },
+
+            updateProgress() {
+                let score = 25;
+                if (this.extractCode(this.byId('mob-code')?.value) || this.basket.length > 0) score += 25;
+                if ((this.byId('mob-local')?.value || '').trim()) score += 25;
+                if ((this.byId('mob-who')?.value || '').trim()) score += 25;
+                const bar = this.byId('mob-progress-bar');
+                if (bar) bar.style.width = `${score}%`;
             },
 
             loadCatalogAndSync() {
@@ -209,7 +497,6 @@ const mobileApp = {
                         const parsedCache = JSON.parse(cached);
                         if (Array.isArray(parsedCache)) this.items = parsedCache;
                     }
-
                     if (!this.items.length) {
                         for (const key of STORAGE_KEYS_CANDIDATES) {
                             const raw = localStorage.getItem(key);
@@ -221,7 +508,6 @@ const mobileApp = {
                             }
                         }
                     }
-
                     const syncRaw = localStorage.getItem(SYNC_KEY);
                     if (syncRaw) {
                         const sync = JSON.parse(syncRaw);
@@ -231,16 +517,20 @@ const mobileApp = {
                         this.webhookUrl = DEFAULT_WEBHOOK_URL.trim();
                     }
                 } catch {}
-
                 this.renderDatalist();
                 this.updateSyncStatus();
                 this.syncPreview();
             },
 
             updateSyncStatus() {
-                const st = document.getElementById('mob-sync-status');
-                if (!st) return;
+                const st = this.byId('mob-sync-status');
                 const pending = this.queue.filter(r => !r.synced).length;
+                const badge = this.byId('mob-nav-badge');
+                if (badge) {
+                    badge.textContent = String(pending);
+                    badge.classList.toggle('hidden', pending === 0);
+                }
+                if (!st) return;
                 if (!this.webhookUrl) {
                     st.textContent = pending ? `Offline (${pending} na fila)` : 'Modo offline (configure Webhook)';
                 } else {
@@ -249,7 +539,7 @@ const mobileApp = {
             },
 
             renderDatalist() {
-                const dl = document.getElementById('mob-items-list');
+                const dl = this.byId('mob-items-list');
                 if (!dl) return;
                 dl.innerHTML = this.items.map(i =>
                     `<option value="${this.esc(i.code)}">${this.esc(i.name || '')}</option>`
@@ -302,6 +592,51 @@ const mobileApp = {
             saveBasket() {
                 try { localStorage.setItem(BASKET_KEY, JSON.stringify(this.basket)); } catch {}
                 this.renderBasket();
+                this.updateProgress();
+            },
+
+            loadRecents() {
+                try {
+                    const raw = localStorage.getItem(RECENTS_KEY);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        this.recents.locals = Array.isArray(parsed.locals) ? parsed.locals : [];
+                        this.recents.techs = Array.isArray(parsed.techs) ? parsed.techs : [];
+                    }
+                } catch {}
+            },
+
+            saveRecent(localUso, quemPegou) {
+                if (localUso) {
+                    this.recents.locals = [localUso, ...this.recents.locals.filter(x => x !== localUso)].slice(0, 4);
+                }
+                if (quemPegou) {
+                    this.recents.techs = [quemPegou, ...this.recents.techs.filter(x => x !== quemPegou)].slice(0, 4);
+                }
+                try { localStorage.setItem(RECENTS_KEY, JSON.stringify(this.recents)); } catch {}
+                this.renderRecents();
+            },
+
+            renderRecents() {
+                const localsEl = this.byId('mob-recent-locals');
+                const techsEl = this.byId('mob-recent-techs');
+                if (localsEl) {
+                    localsEl.innerHTML = this.recents.locals.map(v =>
+                        `<button type="button" class="chip-btn" onclick="mobileApp.applyChip('mob-local', '${this.esc(v)}')">${this.esc(v)}</button>`
+                    ).join('');
+                }
+                if (techsEl) {
+                    techsEl.innerHTML = this.recents.techs.map(v =>
+                        `<button type="button" class="chip-btn" onclick="mobileApp.applyChip('mob-who', '${this.esc(v)}')">${this.esc(v)}</button>`
+                    ).join('');
+                }
+            },
+
+            applyChip(inputId, value) {
+                const el = this.byId(inputId);
+                if (!el) return;
+                el.value = value;
+                this.updateProgress();
             },
 
             findCatalogItem(code) {
@@ -311,8 +646,8 @@ const mobileApp = {
             },
 
             addCurrentItemToBasket() {
-                const code = this.extractCode(document.getElementById('mob-code').value);
-                const qty = Number(document.getElementById('mob-qty').value || 0);
+                const code = this.extractCode(this.byId('mob-code')?.value);
+                const qty = Number(this.byId('mob-qty')?.value || 0);
                 if (!code) return this.toast('Informe ou leia um código de item.', true);
                 if (qty <= 0) return this.toast('Informe uma quantidade válida.', true);
 
@@ -333,20 +668,17 @@ const mobileApp = {
                 }
 
                 this.saveBasket();
-                document.getElementById('mob-code').value = '';
-                document.getElementById('mob-qty').value = '1';
+                if (this.byId('mob-code')) this.byId('mob-code').value = '';
+                if (this.byId('mob-qty')) this.byId('mob-qty').value = '1';
                 this.syncPreview();
-                this.toast(`Item ${finalCode} adicionado à lista.`);
+                this.toast(`Item ${finalCode} adicionado à cesta.`);
             },
 
             updateBasketQty(idx, val) {
                 const qty = Number(val || 0);
                 if (!this.basket[idx]) return;
-                if (qty <= 0) {
-                    this.basket.splice(idx, 1);
-                } else {
-                    this.basket[idx].qty = qty;
-                }
+                if (qty <= 0) this.basket.splice(idx, 1);
+                else this.basket[idx].qty = qty;
                 this.saveBasket();
             },
 
@@ -361,36 +693,32 @@ const mobileApp = {
             },
 
             renderBasket() {
-                const el = document.getElementById('mob-basket-list');
-                const cnt = document.getElementById('mob-basket-count');
+                const el = this.byId('mob-basket-list');
+                const cnt = this.byId('mob-basket-count');
+                const submitLabel = this.byId('mob-submit-label');
                 if (cnt) cnt.textContent = String(this.basket.length);
+                if (submitLabel) {
+                    submitLabel.textContent = this.basket.length > 0
+                        ? `Enviar ${this.basket.length} Item(ns)`
+                        : 'Enviar Solicitação';
+                }
                 if (!el) return;
                 if (!this.basket.length) {
-                    el.innerHTML = '<p class="text-slate-500">Nenhum item adicionado ainda. Se você preencher o código acima e clicar em "Enviar Solicitação", ele será enviado direto.</p>';
+                    el.innerHTML = '<p class="text-xs text-slate-500 py-1">Cesta vazia. Você pode adicionar vários itens ou enviar o código selecionado direto.</p>';
                     return;
                 }
                 el.innerHTML = this.basket.map((b, idx) => `
-                    <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/90 px-3 py-2">
+                    <div class="flex items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-950/90 px-3.5 py-2.5">
                         <div class="min-w-0">
-                            <p class="font-bold truncate"><span class="font-mono text-amber-300">${this.esc(b.code)}</span> • ${this.esc(b.name)}</p>
+                            <p class="text-xs font-bold truncate"><span class="font-mono text-amber-300">${this.esc(b.code)}</span> • ${this.esc(b.name)}</p>
                             <p class="text-[11px] text-slate-400">${this.esc(b.unit || 'UN')}</p>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
-                            <input type="number" step="any" min="0.01" value="${this.esc(b.qty)}" onchange="mobileApp.updateBasketQty(${idx}, this.value)" class="w-16 px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 font-mono text-center">
-                            <button type="button" onclick="mobileApp.removeBasketItem(${idx})" class="px-2 py-1 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 font-bold">✕</button>
+                            <input type="number" step="any" min="0.01" value="${this.esc(b.qty)}" onchange="mobileApp.updateBasketQty(${idx}, this.value)" class="w-16 min-h-[38px] px-2 rounded-xl bg-slate-900 border border-slate-700 font-mono text-center text-xs">
+                            <button type="button" onclick="mobileApp.removeBasketItem(${idx})" aria-label="Remover item" class="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 font-bold">✕</button>
                         </div>
                     </div>
                 `).join('');
-            },
-
-            byId(id) {
-                return document.getElementById(id);
-            },
-
-            esc(s) {
-                return String(s ?? '').replace(/[&<>"']/g, m => ({
-                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-                }[m]));
             },
 
             extractCode(raw) {
@@ -405,8 +733,7 @@ const mobileApp = {
                             || normalized.searchParams.get('item')
                             || normalized.searchParams.get('qr');
                         if (fromQuery) return decodeURIComponent(fromQuery).trim();
-                        const hash = normalized.hash || '';
-                        const matchHash = hash.match(/(?:req|code|codigo|item|qr)=([^&]+)/i);
+                        const matchHash = (normalized.hash || '').match(/(?:req|code|codigo|item|qr)=([^&]+)/i);
                         if (matchHash && matchHash[1]) return decodeURIComponent(matchHash[1]).trim();
                     }
                 } catch {}
@@ -417,19 +744,14 @@ const mobileApp = {
 
             bindParams() {
                 const search = new URLSearchParams(window.location.search || '');
-                const rawParam = search.get('req')
-                    || search.get('code')
-                    || search.get('codigo')
-                    || search.get('item')
-                    || search.get('qr')
-                    || '';
+                const rawParam = search.get('req') || search.get('code') || search.get('codigo') || search.get('item') || search.get('qr') || '';
                 const hashMatch = (window.location.hash || '').match(/(?:req|code|codigo|item|qr)=([^&]+)/i);
                 const code = this.extractCode(rawParam || (hashMatch ? hashMatch[1] : ''));
                 const qty = search.get('qty');
-                const local = search.get('local') || search.get('os');
-                const who = search.get('who') || search.get('tecnico');
-
-                if (code && this.byId('mob-code')) this.byId('mob-code').value = code;
+                if (code && this.byId('mob-code')) {
+                    this.byId('mob-code').value = code;
+                    this.byId('mob-code').dispatchEvent(new Event('input', { bubbles: true }));
+                }
                 if (qty && Number(qty) > 0 && this.byId('mob-qty')) this.byId('mob-qty').value = qty;
                 if (local && this.byId('mob-local')) this.byId('mob-local').value = decodeURIComponent(local);
                 if (who && this.byId('mob-who')) this.byId('mob-who').value = decodeURIComponent(who);
@@ -439,22 +761,32 @@ const mobileApp = {
             syncPreview() {
                 const input = this.byId('mob-code');
                 const preview = this.byId('mob-preview');
+                const meta = this.byId('mob-preview-meta');
+                const badge = this.byId('mob-preview-badge');
                 const unitEl = this.byId('mob-preview-unit');
                 if (!input || !preview) return;
                 const code = this.extractCode(input.value);
                 if (!code) {
-                    preview.textContent = 'Aguardando leitura ou código...';
+                    preview.textContent = 'Aponte a câmera ou digite o código';
+                    if (meta) meta.textContent = 'Local de estoque: —';
+                    if (badge) { badge.textContent = 'AGUARDANDO'; badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-slate-800 text-slate-300'; }
                     if (unitEl) unitEl.textContent = 'UN';
+                    this.updateProgress();
                     return;
                 }
                 const found = this.findCatalogItem(code);
                 if (found) {
                     preview.textContent = `[${found.code}] ${found.name || 'Item sem descrição'}`;
+                    if (meta) meta.textContent = `Local: ${found.location || '-'} • Grupo: ${found.group || 'GERAL'}`;
+                    if (badge) { badge.textContent = 'NO CATÁLOGO'; badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300'; }
                     if (unitEl) unitEl.textContent = found.unit || 'UN';
                 } else {
-                    preview.textContent = `Código ${code} (aguardando catálogo ou envio direto)`;
+                    preview.textContent = `Código ${code}`;
+                    if (meta) meta.textContent = 'Será enviado direto para conferência no PC.';
+                    if (badge) { badge.textContent = 'DIRETO'; badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-300'; }
                     if (unitEl) unitEl.textContent = 'UN';
                 }
+                this.updateProgress();
             },
 
             toast(msg, isError = false) {
@@ -462,10 +794,10 @@ const mobileApp = {
                 if (!el) return;
                 clearTimeout(this._toastTimer);
                 el.textContent = msg;
-                el.className = `fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl text-xs font-bold border shadow-2xl ${
+                el.className = `fixed bottom-24 inset-x-4 sm:inset-x-auto sm:right-5 z-50 max-w-sm sm:ml-auto px-4 py-3 rounded-2xl text-xs font-bold border shadow-2xl ${
                     isError
                         ? 'bg-rose-950 border-rose-700 text-rose-200'
-                        : 'bg-slate-900 border-emerald-700 text-emerald-200'
+                        : 'bg-slate-900 border-emerald-600/60 text-emerald-200'
                 }`;
                 el.classList.remove('hidden');
                 this._toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
@@ -475,17 +807,13 @@ const mobileApp = {
                 e.preventDefault();
                 const localUso = (this.byId('mob-local')?.value || '').trim();
                 const quemPegou = (this.byId('mob-who')?.value || '').trim();
-                if (!localUso || !quemPegou) {
-                    return this.toast('Preencha local de uso e quem pegou.', true);
-                }
+                if (!localUso || !quemPegou) return this.toast('Preencha local de uso e quem pegou.', true);
 
                 let entries = this.basket.map(b => ({ ...b }));
                 if (!entries.length) {
                     const code = this.extractCode(this.byId('mob-code')?.value);
                     const qty = Number(this.byId('mob-qty')?.value || 0);
-                    if (!code || qty <= 0) {
-                        return this.toast('Adicione itens à lista ou informe código e quantidade.', true);
-                    }
+                    if (!code || qty <= 0) return this.toast('Adicione itens à cesta ou informe código e quantidade.', true);
                     const found = this.findCatalogItem(code);
                     entries = [{
                         itemId: found ? (found.id || '') : '',
@@ -512,6 +840,7 @@ const mobileApp = {
                     synced: false
                 }));
 
+                this.saveRecent(localUso, quemPegou);
                 this.queue = [...created, ...this.queue];
                 this.saveQueue();
                 this.renderQueue();
@@ -521,7 +850,7 @@ const mobileApp = {
                 this.syncPreview();
 
                 await this.flushQueue(false);
-                this.toast(`${created.length} solicitação(ões) registrada(s).`);
+                this.toast(`${created.length} solicitação(ões) enviada(s) para aprovação.`);
             },
 
             async flushQueue(showToast = false) {
@@ -534,7 +863,6 @@ const mobileApp = {
                     if (showToast) this.toast('Configure o Webhook para sincronizar.', true);
                     return;
                 }
-
                 let sentCount = 0;
                 for (const req of pending) {
                     try {
@@ -550,7 +878,6 @@ const mobileApp = {
                         break;
                     }
                 }
-
                 this.saveQueue();
                 this.renderQueue();
                 if (showToast) {
@@ -566,32 +893,32 @@ const mobileApp = {
             },
 
             renderQueue() {
-                const el = document.getElementById('mob-queue-list');
+                const el = this.byId('mob-queue-list');
                 if (!el) return;
                 if (!this.queue.length) {
                     el.innerHTML = '<p class="text-slate-400">Nenhuma solicitação neste aparelho.</p>';
                     return;
                 }
                 el.innerHTML = this.queue.map(r => `
-                    <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3 flex items-center justify-between gap-2">
+                    <div class="rounded-2xl border border-slate-800 bg-slate-950/70 p-3 flex items-center justify-between gap-2">
                         <div class="min-w-0">
                             <p class="font-bold truncate"><span class="font-mono text-amber-300">${this.esc(r.code)}</span> • ${this.esc(r.name)} <span class="text-emerald-400 font-mono">(${this.esc(r.qty)} ${this.esc(r.unit || 'UN')})</span></p>
                             <p class="text-slate-400 truncate">${this.esc(r.localUso)} • ${this.esc(r.quemPegou)}</p>
                         </div>
-                        <span class="px-2 py-1 rounded-md font-mono text-[10px] shrink-0 ${r.synced ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}">${r.synced ? 'ENVIADA' : 'OFFLINE'}</span>
+                        <span class="px-2.5 py-1 rounded-full font-mono text-[10px] font-bold shrink-0 ${r.synced ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}">${r.synced ? 'ENVIADA' : 'OFFLINE'}</span>
                     </div>
                 `).join('');
             },
 
             openSyncModal() {
-                document.getElementById('mob-webhook-input').value = this.webhookUrl || '';
-                document.getElementById('mob-sync-modal').classList.remove('hidden');
+                this.byId('mob-webhook-input').value = this.webhookUrl || '';
+                this.byId('mob-sync-modal').classList.remove('hidden');
                 if (window.lucide) lucide.createIcons();
             },
-            closeSyncModal() { document.getElementById('mob-sync-modal')?.classList.add('hidden'); },
+            closeSyncModal() { this.byId('mob-sync-modal')?.classList.add('hidden'); },
             async saveSync(e) {
                 e.preventDefault();
-                this.webhookUrl = document.getElementById('mob-webhook-input').value.trim();
+                this.webhookUrl = this.byId('mob-webhook-input').value.trim();
                 try { localStorage.setItem(SYNC_KEY, JSON.stringify({ webhookUrl: this.webhookUrl })); } catch {}
                 this.updateSyncStatus();
                 this.closeSyncModal();
@@ -601,16 +928,16 @@ const mobileApp = {
 
             async openScanner() {
                 this.closeScanner();
-                document.getElementById('mob-scanner-modal').classList.remove('hidden');
+                this.byId('mob-scanner-modal').classList.remove('hidden');
                 if (window.lucide) lucide.createIcons();
-                const statusEl = document.getElementById('mob-scanner-status');
-                const video = document.getElementById('mob-video');
+                const statusEl = this.byId('mob-scanner-status');
+                const video = this.byId('mob-video');
                 if (!navigator.mediaDevices?.getUserMedia) {
                     statusEl.textContent = 'Câmera indisponível. Digite o código no campo principal.';
                     return;
                 }
                 try {
-                    statusEl.textContent = 'Iniciando câmera...';
+                    statusEl.textContent = 'Iniciando câmera traseira...';
                     let stream = null;
                     try {
                         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
@@ -624,15 +951,15 @@ const mobileApp = {
                     const onDetected = (rawValue) => {
                         const code = this.extractCode(rawValue);
                         if (!code) return;
-                        const addToBasket = Boolean(document.getElementById('mob-scan-add-basket')?.checked);
-                        document.getElementById('mob-code').value = code;
+                        if (navigator.vibrate) {
+                            try { navigator.vibrate(80); } catch {}
+                        }
+                        const addToBasket = Boolean(this.byId('mob-scan-add-basket')?.checked);
+                        this.byId('mob-code').value = code;
                         this.syncPreview();
                         this.closeScanner();
-                        if (addToBasket) {
-                            this.addCurrentItemToBasket();
-                        } else {
-                            this.toast(`QR Code lido: ${code}`);
-                        }
+                        if (addToBasket) this.addCurrentItemToBasket();
+                        else this.toast(`QR Code lido: ${code}`);
                     };
 
                     const hasBarcodeDetector = 'BarcodeDetector' in window;
@@ -681,12 +1008,12 @@ const mobileApp = {
                     this.stream.getTracks().forEach(t => t.stop());
                     this.stream = null;
                 }
-                const video = document.getElementById('mob-video');
+                const video = this.byId('mob-video');
                 if (video) {
                     video.pause();
                     video.srcObject = null;
                 }
-                document.getElementById('mob-scanner-modal')?.classList.add('hidden');
+                this.byId('mob-scanner-modal')?.classList.add('hidden');
             }
         };
 
