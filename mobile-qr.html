@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solicitar Material via QR — Almoxarifado</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        if (window.tailwind) {
+            tailwind.config = {
+                darkMode: 'class',
+                theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } }
+            };
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; margin: 0; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased flex flex-col">
+    <!-- Cabeçalho Mobile -->
+    <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur border-b border-slate-800">
+        <div class="max-w-xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+                    <i data-lucide="qr-code" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-sm font-extrabold truncate">Solicitação Mobile QR</h1>
+                    <p id="mob-sync-status" class="text-[11px] text-slate-400 truncate">Fila offline ativa</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="mobileApp.openScanner()" class="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 transition active:scale-95">
+                    Ler QR
+                </button>
+                <button type="button" onclick="mobileApp.openSyncModal()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 transition active:scale-95">
+                    Webhook
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="flex-1 max-w-xl w-full mx-auto px-4 py-5 space-y-5">
+        <section class="rounded-2xl border border-amber-500/40 bg-slate-900/90 p-5 space-y-4 shadow-xl">
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <span class="text-[11px] font-mono uppercase text-amber-400">App Separado • Turno Noturno</span>
+                    <h2 class="text-base font-extrabold">Enviar Requisição para o PC</h2>
+                    <p class="text-xs text-slate-400">Leia o QR Code do item ou digite o código. Se a rede cair, fica na fila offline.</p>
+                </div>
+                <button type="button" onclick="mobileApp.fetchCatalog(true)" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0" title="Atualizar catálogo via Webhook">
+                    Catálogo
+                </button>
+            </div>
+
+            <form onsubmit="mobileApp.submitRequest(event)" class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-400 mb-1">Código ou Link do QR Code *</label>
+                    <input id="mob-code" type="text" list="mob-items-list" required oninput="mobileApp.syncPreview()" placeholder="Ex.: 035941 ou cole o link do QR" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    <p id="mob-preview" class="text-[11px] text-amber-300 mt-1">Aguardando leitura ou código...</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-400 mb-1">Quantidade *</label>
+                        <input id="mob-qty" type="number" step="any" min="0.01" required value="1" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-400 mb-1">Local de uso / O.S. *</label>
+                        <input id="mob-local" type="text" required placeholder="Ex.: UH 410 / Casa de Máquinas" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold text-slate-400 mb-1">Quem pegou *</label>
+                    <input id="mob-who" type="text" required placeholder="Nome do funcionário" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+                    <a href="index.html" class="px-3.5 py-2.5 rounded-xl font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Sistema PC</a>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition active:scale-95">Enviar Solicitação</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="rounded-2xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Fila / Histórico deste Aparelho</h3>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="mobileApp.clearSentHistory()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300">Limpar enviadas</button>
+                    <button type="button" onclick="mobileApp.flushQueue(true)" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500/20 text-sky-300 hover:bg-sky-500/30">Sincronizar agora</button>
+                </div>
+            </div>
+            <div id="mob-queue-list" class="space-y-2 text-xs"></div>
+        </section>
+    </main>
+
+    <datalist id="mob-items-list"></datalist>
+
+    <!-- Modal Scanner QR -->
+    <div id="mob-scanner-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold">Ler QR Code</h3>
+                <button type="button" onclick="mobileApp.closeScanner()" class="p-1.5 rounded-lg hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <video id="mob-video" class="w-full aspect-video rounded-xl bg-black object-cover" autoplay playsinline muted></video>
+            <p id="mob-scanner-status" class="text-xs text-slate-400">Aponte a câmera para o QR Code.</p>
+        </div>
+    </div>
+
+    <!-- Modal Webhook -->
+    <div id="mob-sync-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold">URL do Apps Script / Webhook</h3>
+                <button type="button" onclick="mobileApp.closeSyncModal()" class="p-1.5 rounded-lg hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form onsubmit="mobileApp.saveSync(event)" class="space-y-3 text-xs">
+                <input id="mob-webhook-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 font-mono focus:outline-none focus:ring-2 focus:ring-sky-500">
+                <p class="text-[11px] text-slate-400">Use a mesma URL configurada no <code class="font-mono">index.html</code> do PC.</p>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="mobileApp.closeSyncModal()" class="px-4 py-2 rounded-xl font-bold bg-slate-800">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl font-bold bg-sky-500 text-slate-950">Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="mob-toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl text-xs font-bold border bg-slate-900 border-emerald-700 text-emerald-200 shadow-2xl"></div>
+
+    <script>
+        const STORAGE_KEYS_CANDIDATES = ['almoxarifado_manutencao_v3', 'mro_almox_v2_data'];
+        const SYNC_KEY = 'mro_almox_v2_sync';
+        const CATALOG_CACHE_KEY = 'mro_mobile_qr_catalog_v1';
+        const QUEUE_KEY = 'mro_mobile_qr_queue_v1';
+        // URL padrão fixa do Apps Script para que TODOS os celulares já abram configurados:
+        const DEFAULT_WEBHOOK_URL = 'https://script.google.com/a/macros/amarantehoteis.com.br/s/AKfycbwYM6un1hFLmswhFn1dYNMwyF86xPZx5AvGaOmdqKbhtZUieT67UhcD7RQ5SDuh-Z0ebQ/exec';
+
+        const mobileApp = {
+            items: [],
+            queue: [],
+            webhookUrl: '',
+            stream: null,
+            rafId: null,
+            _toastTimer: null,
+
+            init() {
+                this.loadCatalogAndSync();
+                this.loadQueue();
+                this.bindParams();
+                this.renderQueue();
+                this.fetchCatalog(false);
+                this.flushQueue(false);
+                window.addEventListener('online', () => {
+                    this.toast('Conexão restabelecida. Sincronizando fila...');
+                    this.flushQueue(false);
+                });
+                if (window.lucide) lucide.createIcons();
+            },
+
+            loadCatalogAndSync() {
+                try {
+                    // 1. Tenta cache local do catálogo mobile
+                    const cached = localStorage.getItem(CATALOG_CACHE_KEY);
+                    if (cached) {
+                        const parsedCache = JSON.parse(cached);
+                        if (Array.isArray(parsedCache)) this.items = parsedCache;
+                    }
+
+                    // 2. Fallback para chaves do localStorage do navegador (se aplicável)
+                    if (!this.items.length) {
+                        for (const key of STORAGE_KEYS_CANDIDATES) {
+                            const raw = localStorage.getItem(key);
+                            if (!raw) continue;
+                            const parsed = JSON.parse(raw);
+                            if (Array.isArray(parsed.items) && parsed.items.length) {
+                                this.items = parsed.items;
+                                break;
+                            }
+                    // 3. Configuração do Webhook (prioriza URL salva no aparelho; se vazia, usa a URL padrão fixa)
+                    const syncRaw = localStorage.getItem(SYNC_KEY);
+                    if (syncRaw) {
+                        const sync = JSON.parse(syncRaw);
+                        this.webhookUrl = (sync.webhookUrl || '').trim();
+                    }
+                    if (!this.webhookUrl && DEFAULT_WEBHOOK_URL) {
+                        this.webhookUrl = DEFAULT_WEBHOOK_URL.trim();
+                    }
+                } catch {}
+
+                this.renderDatalist();
+                this.updateSyncStatus();
+                this.syncPreview();
+            },
+
+            updateSyncStatus() {
+                const st = document.getElementById('mob-sync-status');
+                if (!st) return;
+                const pending = this.queue.filter(r => !r.synced).length;
+                if (!this.webhookUrl) {
+                    st.textContent = pending ? `Offline (${pending} na fila)` : 'Modo offline (configure Webhook)';
+                } else {
+                    st.textContent = pending ? `Conectado • ${pending} pendente(s)` : 'Conectado ao Webhook / PC';
+                }
+            },
+
+            renderDatalist() {
+                const dl = document.getElementById('mob-items-list');
+                if (!dl) return;
+                dl.innerHTML = this.items.map(i =>
+                    `<option value="${this.esc(i.code)}">${this.esc(i.name || '')}</option>`
+                ).join('');
+            },
+
+            async fetchCatalog(showToast = false) {
+                if (!this.webhookUrl) {
+                    if (showToast) this.toast('Configure o Webhook para baixar o catálogo.', true);
+                    return;
+                }
+                try {
+                    const sep = this.webhookUrl.includes('?') ? '&' : '?';
+                    const res = await fetch(`${this.webhookUrl}${sep}action=list_items`, { cache: 'no-store' });
+                    if (!res.ok) throw new Error('HTTP');
+                    const json = await res.json();
+                    if (Array.isArray(json.items) && json.items.length) {
+                        this.items = json.items;
+                        try { localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(this.items)); } catch {}
+                        this.renderDatalist();
+                        this.syncPreview();
+                        if (showToast) this.toast(`Catálogo atualizado (${this.items.length} itens).`);
+                    } else if (showToast) {
+                        this.toast('Webhook sem lista de itens; mantendo cache local.');
+                    }
+                } catch {
+                    if (showToast) this.toast('Não foi possível atualizar o catálogo agora.', true);
+                }
+            },
+
+            loadQueue() {
+                try {
+                    const raw = localStorage.getItem(QUEUE_KEY);
+                    this.queue = raw ? JSON.parse(raw) : [];
+                } catch { this.queue = []; }
+            },
+
+            saveQueue() {
+                try { localStorage.setItem(QUEUE_KEY, JSON.stringify(this.queue)); } catch {}
+                this.updateSyncStatus();
+            },
+
+            esc(s) {
+                return String(s ?? '').replace(/[&<>"']/g, m => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                }[m]));
+            },
+
+            toast(msg, err = false) {
+                const el = document.getElementById('mob-toast');
+                if (!el) return;
+                el.textContent = msg;
+                el.className = `fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl text-xs font-bold border shadow-2xl ${err ? 'bg-rose-950 border-rose-700 text-rose-200' : 'bg-slate-900 border-emerald-700 text-emerald-200'}`;
+                el.classList.remove('hidden');
+                clearTimeout(this._toastTimer);
+                this._toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+            },
+
+            extractCode(raw) {
+                const v = String(raw || '').trim();
+                if (!v) return '';
+                try {
+                    const u = new URL(v);
+                    for (const k of ['req', 'codigo', 'code', 'item', 'qr']) {
+                        const val = u.searchParams.get(k);
+                        if (val) return val.trim();
+                    }
+                } catch {}
+                const m = v.match(/(?:req|codigo|code|item|qr)=([^&#\s]+)/i);
+                return m ? decodeURIComponent(m[1]).trim() : v;
+            },
+
+            bindParams() {
+                const params = new URLSearchParams(window.location.search);
+                const raw = params.get('req') || params.get('codigo') || params.get('code') || params.get('item') || params.get('qr') || '';
+                const code = this.extractCode(raw);
+                if (code) {
+                    document.getElementById('mob-code').value = code;
+                    this.syncPreview();
+                }
+            },
+
+            syncPreview() {
+                const input = document.getElementById('mob-code');
+                const preview = document.getElementById('mob-preview');
+                if (!input || !preview) return;
+                const code = this.extractCode(input.value);
+                if (!code) {
+                    preview.textContent = 'Aguardando leitura ou código...';
+                    return;
+                }
+                const found = this.items.find(i => String(i.code || '').trim().toLowerCase() === code.toLowerCase());
+                preview.textContent = found
+                    ? `${found.code} — ${found.name} (${found.unit || 'UN'})`
+                    : `Código ${code} (será conferido no PC)`;
+            },
+
+            async submitRequest(e) {
+                e.preventDefault();
+                const code = this.extractCode(document.getElementById('mob-code').value);
+                const qty = Number(document.getElementById('mob-qty').value || 0);
+                const localUso = document.getElementById('mob-local').value.trim();
+                const quemPegou = document.getElementById('mob-who').value.trim();
+                if (!code || qty <= 0 || !localUso || !quemPegou) return;
+
+                const found = this.items.find(i => String(i.code || '').trim().toLowerCase() === code.toLowerCase());
+                const reqObj = {
+                    id: `qr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                    date: new Date().toISOString(),
+                    itemId: found ? (found.id || '') : '',
+                    code: found ? found.code : code,
+                    name: found ? found.name : `Item QR ${code}`,
+                    unit: found ? (found.unit || 'UN') : 'UN',
+                    qty,
+                    localUso,
+                    quemPegou,
+                    origin: 'Mobile-QR',
+                    status: 'PENDENTE',
+                    synced: false
+                };
+
+                this.queue.unshift(reqObj);
+                this.saveQueue();
+                this.renderQueue();
+
+                await this.sendOne(reqObj);
+                this.renderQueue();
+
+                document.getElementById('mob-qty').value = '1';
+                this.toast(reqObj.synced ? 'Enviada para o PC!' : 'Salva na fila offline.');
+            },
+
+            async sendOne(reqObj) {
+                if (!this.webhookUrl) return;
+                try {
+                    await fetch(this.webhookUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'create_request', request: reqObj })
+                    });
+                    reqObj.synced = true;
+                    this.saveQueue();
+                } catch {}
+            },
+
+            async flushQueue(showToast = false) {
+                if (!this.webhookUrl) {
+                    if (showToast) this.toast('Configure a URL do Webhook primeiro.', true);
+                    return;
+                }
+                let sentNow = 0;
+                for (const r of this.queue) {
+                    if (!r.synced) {
+                        await this.sendOne(r);
+                        if (r.synced) sentNow += 1;
+                    }
+                }
+                this.renderQueue();
+                if (showToast) {
+                    this.toast(sentNow ? `${sentNow} solicitação(ões) enviada(s).` : 'Fila sincronizada.');
+                }
+            },
+
+            clearSentHistory() {
+                this.queue = this.queue.filter(r => !r.synced);
+                this.saveQueue();
+                this.renderQueue();
+                this.toast('Enviadas removidas da fila local.');
+            },
+
+            renderQueue() {
+                const el = document.getElementById('mob-queue-list');
+                if (!el) return;
+                if (!this.queue.length) {
+                    el.innerHTML = '<p class="text-slate-400">Nenhuma solicitação neste aparelho.</p>';
+                    return;
+                }
+                el.innerHTML = this.queue.map(r => `
+                    <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="font-bold truncate"><span class="font-mono text-amber-300">${this.esc(r.code)}</span> • ${this.esc(r.name)} <span class="text-emerald-400 font-mono">(${this.esc(r.qty)} ${this.esc(r.unit || 'UN')})</span></p>
+                            <p class="text-slate-400 truncate">${this.esc(r.localUso)} • ${this.esc(r.quemPegou)}</p>
+                        </div>
+                        <span class="px-2 py-1 rounded-md font-mono text-[10px] shrink-0 ${r.synced ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}">${r.synced ? 'ENVIADA' : 'OFFLINE'}</span>
+                    </div>
+                `).join('');
+            },
+
+            openSyncModal() {
+                document.getElementById('mob-webhook-input').value = this.webhookUrl || '';
+                document.getElementById('mob-sync-modal').classList.remove('hidden');
+                if (window.lucide) lucide.createIcons();
+            },
+            closeSyncModal() { document.getElementById('mob-sync-modal')?.classList.add('hidden'); },
+            async saveSync(e) {
+                e.preventDefault();
+                this.webhookUrl = document.getElementById('mob-webhook-input').value.trim();
+                try { localStorage.setItem(SYNC_KEY, JSON.stringify({ webhookUrl: this.webhookUrl })); } catch {}
+                this.updateSyncStatus();
+                this.closeSyncModal();
+                await this.fetchCatalog(false);
+                await this.flushQueue(true);
+            },
+
+            async openScanner() {
+                document.getElementById('mob-scanner-modal').classList.remove('hidden');
+                if (window.lucide) lucide.createIcons();
+                const statusEl = document.getElementById('mob-scanner-status');
+                if (!navigator.mediaDevices?.getUserMedia) {
+                    statusEl.textContent = 'Câmera indisponível. Digite o código no campo principal.';
+                    return;
+                }
+                try {
+                    this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                    const video = document.getElementById('mob-video');
+                    video.srcObject = this.stream;
+                    if ('BarcodeDetector' in window) {
+                        const det = new BarcodeDetector({ formats: ['qr_code'] });
+                        const loop = async () => {
+                            if (!this.stream) return;
+                            try {
+                                const res = await det.detect(video);
+                                if (res.length && res[0].rawValue) {
+                                    document.getElementById('mob-code').value = this.extractCode(res[0].rawValue);
+                                    this.syncPreview();
+                                    this.closeScanner();
+                                    this.toast('QR Code lido!');
+                                    return;
+                                }
+                            } catch {}
+                            this.rafId = requestAnimationFrame(loop);
+                        };
+                        this.rafId = requestAnimationFrame(loop);
+                    } else {
+                        statusEl.textContent = 'Leitor automático não suportado neste navegador. Digite ou cole o código.';
+                    }
+                } catch {
+                    statusEl.textContent = 'Permissão de câmera negada ou indisponível.';
+                }
+            },
+
+            closeScanner() {
+                cancelAnimationFrame(this.rafId);
+                this.rafId = null;
+                if (this.stream) {
+                    this.stream.getTracks().forEach(t => t.stop());
+                    this.stream = null;
+                }
+                document.getElementById('mob-scanner-modal')?.classList.add('hidden');
+            }
+        };
+
+        window.addEventListener('DOMContentLoaded', () => mobileApp.init());
+    </script>
+</body>
+</html>
