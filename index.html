@@ -46,6 +46,10 @@
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
+                <a href="etiquetas-qr-3cm.html" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                    <i data-lucide="printer" class="w-4 h-4 text-amber-500"></i>
+                    <span class="hidden lg:inline">PDF QR 3cm</span>
+                </a>
                 <a href="mobile-qr.html" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition">
                     <i data-lucide="qr-code" class="w-4 h-4"></i>
                     <span class="hidden sm:inline">App QR</span>
@@ -201,7 +205,6 @@
 
         <!-- 2. REQUISIÇÕES DE SAÍDA -->
         <section id="sec-saidas" class="module-sec hidden space-y-6">
-            <!-- Caixa de Entrada: Requisições Pendentes de Aprovação -->
             <div class="bg-white dark:bg-slate-900 border border-amber-500/35 rounded-2xl p-5 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -408,23 +411,24 @@
 
     <script>
         const STORAGE_KEY = 'almoxarifado_manutencao_v3';
-const SYNC_KEY = 'mro_almox_v2_sync';
-const DECIDED_KEY = 'mro_decided_requests_v1';
-const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbwfzLJoQ1GIc6pfsGmtbXhk0JtmmaTrMT_dwRYaNPzp7zAL1u6QW4CccmRgFUjC50TI/exec';
-const COOKIE_PREFIX = 'almox_mro_';
-        const COOKIE_ACTIVE_TAB_NAME = `${COOKIE_PREFIX}active_tab`;
-        const COOKIE_THEME_NAME = `${COOKIE_PREFIX}theme`;
+        const SYNC_KEY = 'mro_almox_v2_sync';
+        const DECIDED_KEY = 'mro_decided_requests_v1';
+        const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbwfzLJoQ1GIc6pfsGmtbXhk0JtmmaTrMT_dwRYaNPzp7zAL1u6QW4CccmRgFUjC50TI/exec';
+        const COOKIE_PREFIX = 'almox_mro_';
+const COOKIE_ACTIVE_TAB_NAME = `${COOKIE_PREFIX}active_tab`;
+const COOKIE_THEME_NAME = `${COOKIE_PREFIX}theme`;
+const GITHUB_MOBILE_QR_BASE = 'https://jricio1.github.io/almoxarifado-mro/mobile-qr.html';
 
-        const app = {
+const app = {
             activeTab: 'estoque',
-            deleteConfirmId: null,
-            deleteConfirmTimer: null,
-            data: { items: [], exits: [], pendingRequests: [] },
+            data: { items: [], exits: [], pendingRequests: [], decidedRequestIds: [] },
             syncConfig: { webhookUrl: '' },
             nfDraftRows: [],
             _labelUrl: '',
+            _labelQrSrc: '',
             _pollTimer: null,
 
+            /** Inicializa tema, dados locais, atalhos e sincronização periódica. */
             init() {
                 this.initTheme();
                 this.loadData();
@@ -437,12 +441,12 @@ const COOKIE_PREFIX = 'almox_mro_';
             },
 
             esc(str) {
-                return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+                return String(str ?? '').replace(/[&<>"']/g, m => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                }[m]));
             },
 
-            byId(id) {
-                return document.getElementById(id);
-            },
+            byId(id) { return document.getElementById(id); },
 
             setCookie(name, value, days = 30) {
                 try { document.cookie = `${name}=${encodeURIComponent(String(value ?? ''))}; max-age=${days * 86400}; path=/; SameSite=Lax`; } catch {}
@@ -485,7 +489,10 @@ const COOKIE_PREFIX = 'almox_mro_';
                     if (dRaw) {
                         const parsedDecided = JSON.parse(dRaw);
                         if (Array.isArray(parsedDecided)) {
-                            this.data.decidedRequestIds = Array.from(new Set([...(this.data.decidedRequestIds || []).map(String), ...parsedDecided.map(String)]));
+                            this.data.decidedRequestIds = Array.from(new Set([
+                                ...(this.data.decidedRequestIds || []).map(String),
+                                ...parsedDecided.map(String)
+                            ])).slice(-1000);
                         }
                     }
                     const sRaw = localStorage.getItem(SYNC_KEY);
@@ -502,10 +509,6 @@ const COOKIE_PREFIX = 'almox_mro_';
                     localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
                     localStorage.setItem(DECIDED_KEY, JSON.stringify(this.data.decidedRequestIds || []));
                 } catch {}
-            },
-
-            save() {
-                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data)); } catch {}
             },
 
             async syncCatalogToRemote(showToast = false) {
@@ -525,7 +528,7 @@ const COOKIE_PREFIX = 'almox_mro_';
                     await fetch(this.syncConfig.webhookUrl, {
                         method: 'POST',
                         mode: 'no-cors',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                         body: JSON.stringify(payload)
                     });
                     if (showToast) this.toast(`Catálogo enviado (${payload.items.length} itens).`);
@@ -578,15 +581,15 @@ const COOKIE_PREFIX = 'almox_mro_';
                 this.renderSaidas();
                 this.renderAlertas();
                 this.renderRanking();
-                document.getElementById('count-estoque').textContent = this.data.items.length;
-                document.getElementById('count-pendentes').textContent = this.data.pendingRequests.length;
-                document.getElementById('count-saidas').textContent = this.data.exits.length;
-                document.getElementById('count-alertas').textContent = this.getAlerts().length;
+                if (this.byId('count-estoque')) this.byId('count-estoque').textContent = this.data.items.length;
+                if (this.byId('count-pendentes')) this.byId('count-pendentes').textContent = this.data.pendingRequests.length;
+                if (this.byId('count-saidas')) this.byId('count-saidas').textContent = this.data.exits.length;
+                if (this.byId('count-alertas')) this.byId('count-alertas').textContent = this.getAlerts().length;
                 if (window.lucide) lucide.createIcons();
             },
 
             renderGroups() {
-                const sel = document.getElementById('filter-group-estoque');
+                const sel = this.byId('filter-group-estoque');
                 if (!sel) return;
                 const cur = sel.value || 'ALL';
                 const groups = Array.from(new Set(this.data.items.map(i => String(i.group || 'GERAL').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -596,18 +599,18 @@ const COOKIE_PREFIX = 'almox_mro_';
 
             renderKpis() {
                 const total = this.data.items.reduce((a, i) => a + Number(i.qty || 0) * Number(i.cost || 0), 0);
-                document.getElementById('kpi-total-itens').textContent = this.data.items.length;
-                document.getElementById('kpi-valor-estoque').textContent = this.formatCurrency(total);
-                document.getElementById('kpi-estoque-baixo').textContent = this.data.items.filter(i => this.getStatus(i) === 'BAIXO').length;
-                document.getElementById('kpi-estoque-zerado').textContent = this.data.items.filter(i => this.getStatus(i) === 'ZERADO').length;
+                if (this.byId('kpi-total-itens')) this.byId('kpi-total-itens').textContent = this.data.items.length;
+                if (this.byId('kpi-valor-estoque')) this.byId('kpi-valor-estoque').textContent = this.formatCurrency(total);
+                if (this.byId('kpi-estoque-baixo')) this.byId('kpi-estoque-baixo').textContent = this.data.items.filter(i => this.getStatus(i) === 'BAIXO').length;
+                if (this.byId('kpi-estoque-zerado')) this.byId('kpi-estoque-zerado').textContent = this.data.items.filter(i => this.getStatus(i) === 'ZERADO').length;
             },
 
             renderEstoque() {
-                const tbody = document.getElementById('tbody-estoque');
+                const tbody = this.byId('tbody-estoque');
                 if (!tbody) return;
-                const q = (document.getElementById('search-estoque')?.value || '').toLowerCase().trim();
-                const g = document.getElementById('filter-group-estoque')?.value || 'ALL';
-                const stFilter = document.getElementById('filter-status-estoque')?.value || 'ALL';
+                const q = (this.byId('search-estoque')?.value || '').toLowerCase().trim();
+                const g = this.byId('filter-group-estoque')?.value || 'ALL';
+                const stFilter = this.byId('filter-status-estoque')?.value || 'ALL';
                 const list = this.data.items.filter(item => {
                     const st = this.getStatus(item);
                     if (stFilter !== 'ALL' && st !== stFilter) return false;
@@ -642,9 +645,9 @@ const COOKIE_PREFIX = 'almox_mro_';
             },
 
             goToEstoqueWithFilter(g, st, q) {
-                document.getElementById('filter-group-estoque').value = g;
-                document.getElementById('filter-status-estoque').value = st;
-                document.getElementById('search-estoque').value = q;
+                if (this.byId('filter-group-estoque')) this.byId('filter-group-estoque').value = g;
+                if (this.byId('filter-status-estoque')) this.byId('filter-status-estoque').value = st;
+                if (this.byId('search-estoque')) this.byId('search-estoque').value = q;
                 this.switchTab('estoque');
                 this.renderEstoque();
             },
@@ -654,33 +657,43 @@ const COOKIE_PREFIX = 'almox_mro_';
             goToSaidaWithItem(itemId) {
                 this.switchTab('saidas');
                 this.renderSaidaOptions();
-                const sel = document.getElementById('saida-item-id');
+                const sel = this.byId('saida-item-id');
                 if (sel) { sel.value = itemId; this.updateSaidaSaldoInfo(); }
             },
 
             renderSaidaOptions() {
-                const sel = document.getElementById('saida-item-id');
+                const sel = this.byId('saida-item-id');
                 if (!sel) return;
-                const q = (document.getElementById('saida-item-filter')?.value || '').toLowerCase().trim();
+                const q = (this.byId('saida-item-filter')?.value || '').toLowerCase().trim();
                 const list = this.data.items.filter(i => !q || `${i.code} ${i.name}`.toLowerCase().includes(q));
                 sel.innerHTML = (list.length ? list : this.data.items).map(i => `<option value="${i.id}">[${this.esc(i.code)}] ${this.esc(i.name)} (${i.qty})</option>`).join('');
                 this.updateSaidaSaldoInfo();
             },
 
             updateSaidaSaldoInfo() {
-                const it = this.data.items.find(i => i.id === document.getElementById('saida-item-id')?.value);
-                const el = document.getElementById('saida-saldo-info');
+                const it = this.data.items.find(i => i.id === this.byId('saida-item-id')?.value);
+                const el = this.byId('saida-saldo-info');
                 if (el) el.textContent = it ? `Saldo disponível: ${it.qty} ${it.unit || 'UN'} • Local: ${it.location || '-'}` : '';
             },
 
             handleSaidaSubmit(e) {
                 e.preventDefault();
-                const item = this.data.items.find(i => i.id === document.getElementById('saida-item-id').value);
-                const qty = Number(document.getElementById('saida-qty').value || 0);
+                const item = this.data.items.find(i => i.id === this.byId('saida-item-id').value);
+                const qty = Number(this.byId('saida-qty').value || 0);
                 if (!item || qty <= 0 || Number(item.qty || 0) < qty) return this.toast('Saldo insuficiente ou item inválido.', true);
                 item.qty = Number(item.qty) - qty;
-                this.data.exits.unshift({ id: `exit_${Date.now()}`, date: new Date().toISOString(), itemId: item.id, code: item.code, name: item.name, unit: item.unit || 'UN', qty, os: document.getElementById('saida-os').value.trim() || 'S/N', requester: document.getElementById('saida-solicitante').value.trim() || 'Manutenção' });
-                document.getElementById('saida-qty').value = '';
+                this.data.exits.unshift({
+                    id: `exit_${Date.now()}`,
+                    date: new Date().toISOString(),
+                    itemId: item.id,
+                    code: item.code,
+                    name: item.name,
+                    unit: item.unit || 'UN',
+                    qty,
+                    os: (this.byId('saida-os')?.value || '').trim() || 'S/N',
+                    requester: (this.byId('saida-solicitante')?.value || '').trim() || 'Manutenção'
+                });
+                if (this.byId('saida-qty')) this.byId('saida-qty').value = '';
                 this.save(); this.renderAll(); this.toast('Saída registrada!');
             },
 
@@ -695,7 +708,7 @@ const COOKIE_PREFIX = 'almox_mro_';
             },
 
             renderSaidas() {
-                const tbody = document.getElementById('tbody-saidas');
+                const tbody = this.byId('tbody-saidas');
                 if (!tbody) return;
                 if (!this.data.exits.length) { tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-500">Nenhuma saída registrada.</td></tr>`; return; }
                 tbody.innerHTML = this.data.exits.map(ex => `
@@ -710,9 +723,9 @@ const COOKIE_PREFIX = 'almox_mro_';
 
             renderAlertas() {
                 const alerts = this.getAlerts();
-                document.getElementById('alerta-zerados-num').textContent = alerts.filter(i => this.getStatus(i) === 'ZERADO').length;
-                document.getElementById('alerta-baixos-num').textContent = alerts.filter(i => this.getStatus(i) === 'BAIXO').length;
-                const tbody = document.getElementById('tbody-alertas');
+                if (this.byId('alerta-zerados-num')) this.byId('alerta-zerados-num').textContent = alerts.filter(i => this.getStatus(i) === 'ZERADO').length;
+                if (this.byId('alerta-baixos-num')) this.byId('alerta-baixos-num').textContent = alerts.filter(i => this.getStatus(i) === 'BAIXO').length;
+                const tbody = this.byId('tbody-alertas');
                 if (!tbody) return;
                 if (!alerts.length) { tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-emerald-600 font-semibold">Sem alertas.</td></tr>`; return; }
                 tbody.innerHTML = alerts.map(item => {
@@ -722,7 +735,7 @@ const COOKIE_PREFIX = 'almox_mro_';
             },
 
             renderRanking() {
-                const el = document.getElementById('ranking-container');
+                const el = this.byId('ranking-container');
                 if (!el) return;
                 const map = new Map();
                 this.data.exits.forEach(ex => {
@@ -735,48 +748,71 @@ const COOKIE_PREFIX = 'almox_mro_';
             },
 
             // Modais Item & Entrada
-            openNewItemModal() { document.getElementById('item-edit-id').value = ''; document.getElementById('modal-item').classList.remove('hidden'); },
+            openNewItemModal() {
+                if (this.byId('item-edit-id')) this.byId('item-edit-id').value = '';
+                this.byId('modal-item')?.classList.remove('hidden');
+            },
             openEditItemModal(id) {
                 const it = this.data.items.find(x => x.id === id); if (!it) return;
-                document.getElementById('item-edit-id').value = it.id;
-                document.getElementById('item-code').value = it.code;
-                document.getElementById('item-unit').value = it.unit || 'UN';
-                document.getElementById('item-name').value = it.name;
-                document.getElementById('item-group').value = it.group || 'GERAL';
-                document.getElementById('item-location').value = it.location || '';
-                document.getElementById('item-qty').value = it.qty || 0;
-                document.getElementById('item-min').value = it.minQty ?? it.min ?? 5;
-                document.getElementById('item-cost').value = it.cost || 0;
-                document.getElementById('modal-item').classList.remove('hidden');
+                this.byId('item-edit-id').value = it.id;
+                this.byId('item-code').value = it.code;
+                this.byId('item-unit').value = it.unit || 'UN';
+                this.byId('item-name').value = it.name;
+                this.byId('item-group').value = it.group || 'GERAL';
+                this.byId('item-location').value = it.location || '';
+                this.byId('item-qty').value = it.qty || 0;
+                this.byId('item-min').value = it.minQty ?? it.min ?? 5;
+                this.byId('item-cost').value = it.cost || 0;
+                this.byId('modal-item')?.classList.remove('hidden');
             },
-            closeItemModal() { document.getElementById('modal-item').classList.add('hidden'); },
+            closeItemModal() { this.byId('modal-item')?.classList.add('hidden'); },
             handleItemSubmit(e) {
                 e.preventDefault();
-                const editId = document.getElementById('item-edit-id').value;
-                const payload = { code: document.getElementById('item-code').value.trim(), unit: (document.getElementById('item-unit').value || 'UN').toUpperCase(), name: document.getElementById('item-name').value.trim(), group: (document.getElementById('item-group').value || 'GERAL').toUpperCase(), location: (document.getElementById('item-location').value || '-').toUpperCase(), qty: Number(document.getElementById('item-qty').value || 0), minQty: Number(document.getElementById('item-min').value || 0), cost: Number(document.getElementById('item-cost').value || 0) };
-                if (editId) { const i = this.data.items.findIndex(x => x.id === editId); if (i !== -1) this.data.items[i] = { ...this.data.items[i], ...payload }; }
-                else this.data.items.unshift({ id: `item_${Date.now()}`, ...payload });
+                const editId = this.byId('item-edit-id').value;
+                const payload = {
+                    code: this.byId('item-code').value.trim(),
+                    unit: (this.byId('item-unit').value || 'UN').toUpperCase(),
+                    name: this.byId('item-name').value.trim(),
+                    group: (this.byId('item-group').value || 'GERAL').toUpperCase(),
+                    location: (this.byId('item-location').value || '-').toUpperCase(),
+                    qty: Number(this.byId('item-qty').value || 0),
+                    minQty: Number(this.byId('item-min').value || 0),
+                    cost: Number(this.byId('item-cost').value || 0)
+                };
+                if (editId) {
+                    const i = this.data.items.findIndex(x => x.id === editId);
+                    if (i !== -1) this.data.items[i] = { ...this.data.items[i], ...payload };
+                } else {
+                    this.data.items.unshift({ id: `item_${Date.now()}`, ...payload });
+                }
                 this.save(); this.closeItemModal(); this.renderAll(); this.toast('Item salvo!');
             },
             openEntradaModal(id, sug = 1) {
                 const it = this.data.items.find(x => x.id === id); if (!it) return;
-                document.getElementById('entrada-item-id').value = it.id;
-                document.getElementById('entrada-item-label').textContent = `[${it.code}] ${it.name} • Saldo: ${it.qty}`;
-                document.getElementById('entrada-qty').value = sug;
-                document.getElementById('modal-entrada').classList.remove('hidden');
+                this.byId('entrada-item-id').value = it.id;
+                this.byId('entrada-item-label').textContent = `[${it.code}] ${it.name} • Saldo: ${it.qty}`;
+                this.byId('entrada-qty').value = sug;
+                this.byId('modal-entrada')?.classList.remove('hidden');
             },
-            closeEntradaModal() { document.getElementById('modal-entrada').classList.add('hidden'); },
+            closeEntradaModal() { this.byId('modal-entrada')?.classList.add('hidden'); },
             handleEntradaSubmit(e) {
-            buildMobileQrTarget(code) {
-                const cleanCode = String(code ?? '').trim();
-                const dir = window.location.pathname.replace(/[^/]*$/, '');
-                const origin = (window.location.origin && window.location.origin !== 'null')
-                    ? `${window.location.origin}${dir}`
-                    : '';
-                return `${origin}mobile-qr.html?req=${encodeURIComponent(cleanCode)}`;
+                e.preventDefault();
+                const it = this.data.items.find(x => x.id === this.byId('entrada-item-id').value);
+                const qty = Number(this.byId('entrada-qty').value || 0);
+                if (!it || qty <= 0) return this.toast('Quantidade inválida.', true);
+                it.qty = Number(it.qty || 0) + qty;
+                this.save(); this.closeEntradaModal(); this.renderAll(); this.toast('Entrada registrada!');
             },
 
-            // QR Label
+            buildMobileQrTarget(code) {
+                const cleanCode = String(code ?? '').trim();
+                const baseMobileUrl = (window.location.protocol === 'https:' && window.location.hostname.endsWith('github.io'))
+                    ? `${window.location.origin}${window.location.pathname.replace(/[^/]*$/, '')}mobile-qr.html`
+                    : GITHUB_MOBILE_QR_BASE;
+                // Garante sempre o destino mobile-qr.html com ?req= preservando zeros à esquerda
+                return `${baseMobileUrl}?req=${encodeURIComponent(cleanCode)}`;
+            },
+
             openQrLabelModal(id) {
                 const it = this.data.items.find(x => x.id === id); if (!it) return;
                 const cleanCode = String(it.code ?? '').trim();
@@ -784,38 +820,45 @@ const COOKIE_PREFIX = 'almox_mro_';
                 const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=2&ecc=M&data=${encodeURIComponent(url)}`;
                 this._labelUrl = url;
                 this._labelQrSrc = qrSrc;
-                document.getElementById('qr-label-title').textContent = `[${it.code}] ${it.name}`;
-                document.getElementById('qr-label-url').textContent = url;
-                const img = document.getElementById('qr-label-img');
-                img.classList.remove('hidden');
-                img.src = qrSrc;
-                document.getElementById('modal-qr-label').classList.remove('hidden');
+                this.byId('qr-label-title').textContent = `[${it.code}] ${it.name}`;
+                this.byId('qr-label-url').textContent = url;
+                const img = this.byId('qr-label-img');
+                if (img) { img.classList.remove('hidden'); img.src = qrSrc; }
+                this.byId('modal-qr-label')?.classList.remove('hidden');
             },
-            closeQrLabelModal() { document.getElementById('modal-qr-label').classList.add('hidden'); },
+            closeQrLabelModal() { this.byId('modal-qr-label')?.classList.add('hidden'); },
             copyQrLabelLink() { this.copyToClipboard(this._labelUrl, 'Link copiado!'); },
             printQrLabel() {
                 const w = window.open('', '_blank', 'width=400,height=480'); if (!w) return;
                 const src = this._labelQrSrc || `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=2&ecc=M&data=${encodeURIComponent(this._labelUrl)}`;
-                w.document.write(`<html><body style="font-family:sans-serif;text-align:center;padding:24px;"><h3>${this.esc(document.getElementById('qr-label-title').textContent)}</h3><img src="${this.esc(src)}" style="width:3cm;height:3cm;object-fit:contain;"><p style="font-size:11px;word-break:break-all;">${this.esc(this._labelUrl)}</p><script>window.onload=()=>window.print();<\/script></body></html>`);
+                w.document.write(`<html><body style="font-family:sans-serif;text-align:center;padding:24px;"><h3>${this.esc(this.byId('qr-label-title')?.textContent || '')}</h3><img src="${this.esc(src)}" style="width:3cm;height:3cm;object-fit:contain;"><p style="font-size:11px;word-break:break-all;">${this.esc(this._labelUrl)}</p><script>window.onload=()=>window.print();<\/script></body></html>`);
                 w.document.close();
             },
 
             // Sync & Pendentes
             updateSyncHint() {
-                const el = document.getElementById('sync-webhook-hint');
-                if (el) el.innerHTML = this.syncConfig.webhookUrl ? `Conectado ao Webhook: <span class="font-mono text-emerald-600">${this.esc(this.syncConfig.webhookUrl)}</span>` : `Modo local/offline. Configure a URL do Apps Script em <strong>Sincronizar</strong>.`;
+                const el = this.byId('sync-webhook-hint');
+                if (el) el.innerHTML = this.syncConfig.webhookUrl
+                    ? `Conectado ao Webhook: <span class="font-mono text-emerald-600">${this.esc(this.syncConfig.webhookUrl)}</span>`
+                    : `Modo local/offline. Configure a URL do Apps Script em <strong>Sincronizar</strong>.`;
             },
-            openSyncModal() { document.getElementById('sync-webhook-url').value = this.syncConfig.webhookUrl || ''; document.getElementById('modal-sync').classList.remove('hidden'); },
-            closeSyncModal() { document.getElementById('modal-sync').classList.add('hidden'); },
+            openSyncModal() {
+                if (this.byId('sync-webhook-url')) this.byId('sync-webhook-url').value = this.syncConfig.webhookUrl || '';
+                this.byId('modal-sync')?.classList.remove('hidden');
+            },
+            closeSyncModal() { this.byId('modal-sync')?.classList.add('hidden'); },
             async saveSyncConfig(e) {
                 e.preventDefault();
-                this.syncConfig.webhookUrl = document.getElementById('sync-webhook-url').value.trim();
+                this.syncConfig.webhookUrl = this.byId('sync-webhook-url').value.trim();
                 try { localStorage.setItem(SYNC_KEY, JSON.stringify(this.syncConfig)); } catch {}
                 this.updateSyncHint(); this.closeSyncModal(); this.startPolling();
                 await this.syncCatalogToRemote(false);
                 await this.pullRemoteRequests(true);
             },
-            startPolling() { clearInterval(this._pollTimer); if (this.syncConfig.webhookUrl) this._pollTimer = setInterval(() => this.pullRemoteRequests(false), 15000); },
+            startPolling() {
+                clearInterval(this._pollTimer);
+                if (this.syncConfig.webhookUrl) this._pollTimer = setInterval(() => this.pullRemoteRequests(false), 15000);
+            },
             async pullRemoteRequests(showToast = false) {
                 if (!this.syncConfig.webhookUrl) { if (showToast) this.toast('Configure o Webhook primeiro.', true); return; }
                 try {
@@ -871,13 +914,11 @@ const COOKIE_PREFIX = 'almox_mro_';
                 } catch {
                     const sep = this.syncConfig.webhookUrl.includes('?') ? '&' : '?';
                     const getUrl = `${this.syncConfig.webhookUrl}${sep}action=update_status&id=${encodeURIComponent(cleanId)}&status=${encodeURIComponent(cleanStatus)}&_t=${Date.now()}`;
-                    try {
-                        await fetch(getUrl, { method: 'GET', mode: 'no-cors', cache: 'no-store' });
-                    } catch {}
+                    try { await fetch(getUrl, { method: 'GET', mode: 'no-cors', cache: 'no-store' }); } catch {}
                 }
             },
             renderPendingRequests() {
-                const el = document.getElementById('pending-requests-container');
+                const el = this.byId('pending-requests-container');
                 if (!el) return;
                 const decided = new Set((this.data.decidedRequestIds || []).map(String));
                 const list = (this.data.pendingRequests || []).filter(r => r && r.id && !decided.has(String(r.id)));
@@ -916,13 +957,16 @@ const COOKIE_PREFIX = 'almox_mro_';
 
             // NF & Backup
             toggleNfCadastro() {
-                const p = document.getElementById('nf-cadastro-panel');
+                const p = this.byId('nf-cadastro-panel');
                 p.classList.toggle('hidden');
-                if (!p.classList.contains('hidden') && !this.nfDraftRows.length) { this.nfDraftRows = [{ rowId: `r_${Date.now()}`, code: '', name: '', group: 'GERAL', location: '', unit: 'UN', qty: 1, cost: 0 }]; this.renderNfRows(); }
+                if (!p.classList.contains('hidden') && !this.nfDraftRows.length) {
+                    this.nfDraftRows = [{ rowId: `r_${Date.now()}`, code: '', name: '', group: 'GERAL', location: '', unit: 'UN', qty: 1, cost: 0 }];
+                    this.renderNfRows();
+                }
             },
             addNfRow() { this.nfDraftRows.push({ rowId: `r_${Date.now()}_${Math.random()}`, code: '', name: '', group: 'GERAL', location: '', unit: 'UN', qty: 1, cost: 0 }); this.renderNfRows(); },
             renderNfRows() {
-                document.getElementById('nf-items-tbody').innerHTML = this.nfDraftRows.map(r => `<tr><td><input class="nf-c w-20 px-2 py-1 border rounded" value="${this.esc(r.code)}"></td><td><input class="nf-n w-44 px-2 py-1 border rounded" value="${this.esc(r.name)}"></td><td><input class="nf-g w-24 px-2 py-1 border rounded" value="${this.esc(r.group)}"></td><td><input class="nf-l w-20 px-2 py-1 border rounded" value="${this.esc(r.location)}"></td><td><input class="nf-u w-12 px-2 py-1 border rounded text-center" value="${this.esc(r.unit)}"></td><td><input type="number" class="nf-q w-16 px-2 py-1 border rounded text-center" value="${r.qty}"></td><td><input type="number" step="any" class="nf-p w-20 px-2 py-1 border rounded text-right" value="${r.cost}"></td><td>—</td></tr>`).join('');
+                this.byId('nf-items-tbody').innerHTML = this.nfDraftRows.map(r => `<tr><td><input class="nf-c w-20 px-2 py-1 border rounded" value="${this.esc(r.code)}"></td><td><input class="nf-n w-44 px-2 py-1 border rounded" value="${this.esc(r.name)}"></td><td><input class="nf-g w-24 px-2 py-1 border rounded" value="${this.esc(r.group)}"></td><td><input class="nf-l w-20 px-2 py-1 border rounded" value="${this.esc(r.location)}"></td><td><input class="nf-u w-12 px-2 py-1 border rounded text-center" value="${this.esc(r.unit)}"></td><td><input type="number" class="nf-q w-16 px-2 py-1 border rounded text-center" value="${r.qty}"></td><td><input type="number" step="any" class="nf-p w-20 px-2 py-1 border rounded text-right" value="${r.cost}"></td><td>—</td></tr>`).join('');
             },
             saveNfCadastro() {
                 const nf = (this.byId('nf-numero')?.value || '').trim();
@@ -934,26 +978,18 @@ const COOKIE_PREFIX = 'almox_mro_';
                     const qty = Number(tr.querySelector('.nf-q')?.value || 0);
                     if (!code || !name || qty <= 0) return;
                     const ex = this.data.items.find(i => String(i.code).toLowerCase() === code.toLowerCase());
-                    if (ex) {
-                        ex.qty = sum ? Number(ex.qty || 0) + qty : qty;
-                        ex.name = name;
-                    } else {
+                    if (ex) { ex.qty = sum ? Number(ex.qty || 0) + qty : qty; ex.name = name; }
+                    else {
                         this.data.items.unshift({
-                            id: `nf_${Date.now()}_${idx}`,
-                            code,
-                            name,
+                            id: `nf_${Date.now()}_${idx}`, code, name,
                             group: (tr.querySelector('.nf-g')?.value || 'GERAL').trim().toUpperCase(),
                             location: (tr.querySelector('.nf-l')?.value || nf || '-').trim().toUpperCase(),
                             unit: (tr.querySelector('.nf-u')?.value || 'UN').trim().toUpperCase(),
-                            qty,
-                            minQty: 3,
-                            cost: Number(tr.querySelector('.nf-p')?.value || 0)
+                            qty, minQty: 3, cost: Number(tr.querySelector('.nf-p')?.value || 0)
                         });
                     }
                 });
-                this.save();
-                this.renderAll();
-                this.toast('NF salva!');
+                this.save(); this.renderAll(); this.toast('NF salva!');
             },
             exportBackupJson() {
                 const a = document.createElement('a');
@@ -962,8 +998,7 @@ const COOKIE_PREFIX = 'almox_mro_';
                 a.click();
             },
             importBackupJson(e) {
-                const f = e.target.files?.[0];
-                if (!f) return;
+                const f = e.target.files?.[0]; if (!f) return;
                 const rd = new FileReader();
                 rd.onload = () => {
                     try {
@@ -973,16 +1008,13 @@ const COOKIE_PREFIX = 'almox_mro_';
                             this.data.items = d.items;
                             this.data.exits = d.exits || [];
                             this.data.pendingRequests = d.pendingRequests || [];
-                            this.save();
-                            this.renderAll();
-                            this.syncCatalogToRemote(false);
+                            this.save(); this.renderAll(); this.syncCatalogToRemote(false);
                             this.toast('Backup restaurado!');
                         }
-                    } catch {
-                        this.toast('JSON inválido.', true);
-                    }
+                    } catch { this.toast('JSON inválido.', true); }
                 };
                 rd.readAsText(f);
+                e.target.value = '';
             },
             copyToClipboard(text, message) {
                 const ta = document.createElement('textarea');
@@ -994,8 +1026,7 @@ const COOKIE_PREFIX = 'almox_mro_';
                 this.toast(message);
             },
             openPrintText(text) {
-                const w = window.open('', '_blank');
-                if (!w) return;
+                const w = window.open('', '_blank'); if (!w) return;
                 w.document.write(`<pre>${this.esc(text)}</pre><script>window.onload=()=>window.print();<\/script>`);
                 w.document.close();
             },
@@ -1005,14 +1036,18 @@ const COOKIE_PREFIX = 'almox_mro_';
 
             bindShortcuts() {
                 document.addEventListener('keydown', e => {
-                    if (e.key === 'Escape') { this.closeItemModal(); this.closeEntradaModal(); this.closeQrLabelModal(); this.closeSyncModal(); }
+                    if (e.key === 'Escape') {
+                        this.closeItemModal(); this.closeEntradaModal(); this.closeQrLabelModal(); this.closeSyncModal();
+                    }
                 });
             },
             toast(msg, err = false) {
-                const box = document.getElementById('toast-box');
+                const box = this.byId('toast-box');
+                if (!box) return;
                 const el = document.createElement('div');
                 el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-bold ${err ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'}`;
-                el.textContent = msg; box.appendChild(el);
+                el.textContent = msg;
+                box.appendChild(el);
                 setTimeout(() => el.remove(), 2600);
             }
         };
