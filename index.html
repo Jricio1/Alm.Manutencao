@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Almoxarifado de Manutenção — Estoque, Saídas e Alertas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        if (window.tailwind) {
+            tailwind.config = {
+                darkMode: 'class',
+                theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } }
+            };
+        }
+    </script>
+    <style>
+        /* Fallback base caso o CDN do Tailwind seja bloqueado pela rede */
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
+        .dark body { background: #020617; color: #f1f5f9; }
+        .hidden { display: none !important; }
+        .modal-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(2, 6, 23, 0.65); display: flex; align-items: center; justify-content: center; padding: 16px; }
+        .table-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
+        .table-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 9999px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors">
+
+    <!-- Notificações (Toast) -->
+    <div id="toast-box" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+    <!-- Cabeçalho Principal -->
+    <header class="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-sm shrink-0">
+                    <i data-lucide="wrench" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight truncate">Almoxarifado de Manutenção</h1>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 truncate">PC • Recebimento, Estoque, Aprovação QR e Alertas</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+                <a href="mobile-qr.html" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition">
+                    <i data-lucide="qr-code" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">App QR</span>
+                </a>
+                <button type="button" onclick="app.openSyncModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                    <i data-lucide="cloud-cog" class="w-4 h-4 text-sky-500"></i>
+                    <span class="hidden md:inline">Sincronizar</span>
+                </button>
+                <button type="button" onclick="app.openNewItemModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition active:scale-95">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>Novo Item</span>
+                </button>
+                <button type="button" onclick="app.toggleTheme()" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Alternar tema">
+                    <i data-lucide="sun-moon" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Navegação entre as 3 Abas Vinculadas -->
+        <nav class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto border-t border-slate-100 dark:border-slate-800/80">
+            <button type="button" data-tab="estoque" onclick="app.switchTab('estoque')" class="nav-tab inline-flex items-center gap-2 px-4 py-3 text-xs sm:text-sm font-bold border-b-2 border-amber-500 text-amber-600 dark:text-amber-400 whitespace-nowrap transition">
+                <i data-lucide="boxes" class="w-4 h-4"></i>
+                <span>Controle de Estoque</span>
+                <span id="count-estoque" class="px-2 py-0.5 text-[11px] rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">0</span>
+            </button>
+            <button type="button" data-tab="saidas" onclick="app.switchTab('saidas')" class="nav-tab inline-flex items-center gap-2 px-4 py-3 text-xs sm:text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition">
+                <i data-lucide="log-out" class="w-4 h-4"></i>
+                <span>Requisições de Saída</span>
+                <span id="count-pendentes" class="px-2 py-0.5 text-[11px] rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 font-mono">0</span>
+                <span id="count-saidas" class="px-2 py-0.5 text-[11px] rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">0</span>
+            </button>
+            <button type="button" data-tab="alertas" onclick="app.switchTab('alertas')" class="nav-tab inline-flex items-center gap-2 px-4 py-3 text-xs sm:text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition">
+                <i data-lucide="bell-ring" class="w-4 h-4"></i>
+                <span>Alertas e Saídas</span>
+                <span id="count-alertas" class="px-2 py-0.5 text-[11px] rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">0</span>
+            </button>
+        </nav>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+        <!-- 1. CONTROLE DE ESTOQUE -->
+        <section id="sec-estoque" class="module-sec space-y-5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <button type="button" onclick="app.goToEstoqueWithFilter('ALL', 'ALL', '')" class="text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 rounded-2xl p-4 transition">
+                    <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">Itens Cadastrados</div>
+                    <div id="kpi-total-itens" class="text-2xl font-extrabold mt-1">0</div>
+                </button>
+                <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+                    <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">Valor Estimado em Estoque</div>
+                    <div id="kpi-valor-estoque" class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">R$ 0,00</div>
+                </div>
+                <button type="button" onclick="app.goToEstoqueWithFilter('ALL', 'BAIXO', '')" class="text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 rounded-2xl p-4 transition">
+                    <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">Estoque Baixo</div>
+                    <div id="kpi-estoque-baixo" class="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-1">0</div>
+                </button>
+                <button type="button" onclick="app.goToEstoqueWithFilter('ALL', 'ZERADO', '')" class="text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-rose-400 rounded-2xl p-4 transition">
+                    <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">Estoque Zerado</div>
+                    <div id="kpi-estoque-zerado" class="text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">0</div>
+                </button>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                    <div class="md:col-span-5 relative">
+                        <input id="search-estoque" type="text" oninput="app.renderEstoque(); app.persistTabState();" placeholder="Buscar por código, descrição, grupo ou local... (atalho /)" class="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                    <div class="md:col-span-4">
+                        <select id="filter-group-estoque" onchange="app.renderEstoque(); app.persistTabState();" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">
+                            <option value="ALL">Todos os Grupos</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-3">
+                        <select id="filter-status-estoque" onchange="app.renderEstoque(); app.persistTabState();" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">
+                            <option value="ALL">Todos os Status</option>
+                            <option value="NORMAL">Estoque Normal</option>
+                            <option value="BAIXO">Estoque Baixo</option>
+                            <option value="ZERADO">Estoque Zerado</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="app.filterZeroItems()" class="px-3 py-1.5 rounded-xl font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition">Ver Zerados</button>
+                        <button type="button" onclick="app.clearFilters()" class="px-3 py-1.5 rounded-xl font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition">Limpar Filtros</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="app.toggleNfCadastro()" class="px-3 py-1.5 rounded-xl font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition">Cadastro de NF</button>
+                        <button type="button" onclick="app.exportBackupJson()" class="px-3 py-1.5 rounded-xl font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">Backup JSON</button>
+                        <label class="px-3 py-1.5 rounded-xl font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer">
+                            Restaurar JSON
+                            <input type="file" accept=".json,application/json" onchange="app.importBackupJson(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Cadastro de NF -->
+                <div id="nf-cadastro-panel" class="hidden pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                        <input id="nf-numero" type="text" placeholder="Número da NF *" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono">
+                        <input id="nf-fornecedor" type="text" placeholder="Fornecedor" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                        <input id="nf-data" type="date" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    </div>
+                    <div class="table-scroll overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="border-b border-slate-200 dark:border-slate-700 text-[10px] font-extrabold uppercase text-slate-500">
+                                    <th class="py-1.5 px-2">Código *</th>
+                                    <th class="py-1.5 px-2">Descrição *</th>
+                                    <th class="py-1.5 px-2">Grupo</th>
+                                    <th class="py-1.5 px-2">Local</th>
+                                    <th class="py-1.5 px-2 text-center">Un.</th>
+                                    <th class="py-1.5 px-2 text-center">Qtde *</th>
+                                    <th class="py-1.5 px-2 text-right">Vlr. Unit.</th>
+                                    <th class="py-1.5 px-2 text-center">Ação</th>
+                                </tr>
+                            </thead>
+                            <tbody id="nf-items-tbody" class="divide-y divide-slate-200/70 dark:divide-slate-700/70"></tbody>
+                        </table>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <button type="button" onclick="app.addNfRow()" class="px-3 py-1.5 rounded-xl font-bold bg-blue-600 text-white">+ Linha</button>
+                        <div class="flex items-center gap-2">
+                            <label class="inline-flex items-center gap-1.5 font-semibold"><input id="nf-sum-existing" type="checkbox" checked> Somar ao saldo</label>
+                            <button type="button" onclick="app.saveNfCadastro()" class="px-4 py-1.5 rounded-xl font-bold bg-emerald-600 text-white">Salvar NF</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                <div class="table-scroll overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <th class="py-3.5 px-4">Código</th>
+                                <th class="py-3.5 px-4">Produto / Descrição</th>
+                                <th class="py-3.5 px-3">Grupo / Local</th>
+                                <th class="py-3.5 px-3 text-center">Saldo</th>
+                                <th class="py-3.5 px-3 text-center">Mínimo</th>
+                                <th class="py-3.5 px-3 text-right">Custo Méd.</th>
+                                <th class="py-3.5 px-3 text-center">Status</th>
+                                <th class="py-3.5 px-4 text-right">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-estoque" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. REQUISIÇÕES DE SAÍDA -->
+        <section id="sec-saidas" class="module-sec hidden space-y-6">
+            <!-- Caixa de Entrada: Requisições Pendentes de Aprovação -->
+            <div class="bg-white dark:bg-slate-900 border border-amber-500/35 rounded-2xl p-5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm sm:text-base font-extrabold flex items-center gap-2">
+                            <i data-lucide="inbox" class="w-4 h-4 text-amber-500"></i>
+                            <span>Requisições Pendentes de Aprovação (QR / Mobile)</span>
+                        </h2>
+                        <p id="sync-webhook-hint" class="text-xs text-slate-500 dark:text-slate-400">
+                            Pedidos enviados pelo <code class="font-mono">mobile-qr.html</code> aguardando conferência e baixa no PC.
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="app.pullRemoteRequests(true)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 transition">Buscar agora</button>
+                        <button type="button" onclick="app.openSyncModal()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">Configurar Webhook</button>
+                    </div>
+                </div>
+                <div id="pending-requests-container" class="space-y-2"></div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4 h-fit">
+                    <h2 class="text-base font-extrabold">Registrar Requisição de Saída</h2>
+                    <form onsubmit="app.handleSaidaSubmit(event)" class="space-y-3.5">
+                        <input id="saida-item-filter" type="text" oninput="app.renderSaidaOptions()" placeholder="Filtrar por código ou nome..." class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">
+                        <select id="saida-item-id" onchange="app.updateSaidaSaldoInfo()" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"></select>
+                        <p id="saida-saldo-info" class="text-xs text-slate-500 dark:text-slate-400"></p>
+                        <div class="grid grid-cols-2 gap-3">
+                            <input id="saida-qty" type="number" step="any" min="0.01" required placeholder="Qtde" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono">
+                            <input id="saida-os" type="text" placeholder="O.S. / Local" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">
+                        </div>
+                        <input id="saida-solicitante" type="text" placeholder="Técnico / Solicitante" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">
+                        <button type="submit" class="w-full py-2.5 px-4 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-500 text-white transition">Confirmar Saída do Estoque</button>
+                    </form>
+                </div>
+
+                <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden flex flex-col">
+                    <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                        <h3 class="text-sm font-extrabold">Histórico de Saídas</h3>
+                        <button type="button" onclick="app.saveSaidasPdf()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">Salvar PDF</button>
+                    </div>
+                    <div class="table-scroll overflow-x-auto flex-1">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] font-extrabold uppercase text-slate-500">
+                                    <th class="py-3 px-4">Data/Hora</th>
+                                    <th class="py-3 px-3">Item</th>
+                                    <th class="py-3 px-3 text-center">Qtde</th>
+                                    <th class="py-3 px-3">O.S. / Técnico</th>
+                                    <th class="py-3 px-4 text-right">Estorno</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-saidas" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs sm:text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. ALERTAS E RANKING -->
+        <section id="sec-alertas" class="module-sec hidden space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="bg-white dark:bg-slate-900 border border-rose-500/30 rounded-2xl p-4">
+                    <div class="text-xs font-bold text-rose-600 dark:text-rose-400">Itens Zerados</div>
+                    <div id="alerta-zerados-num" class="text-3xl font-extrabold mt-1">0</div>
+                </div>
+                <div class="bg-white dark:bg-slate-900 border border-amber-500/30 rounded-2xl p-4">
+                    <div class="text-xs font-bold text-amber-600 dark:text-amber-400">Itens Abaixo do Mínimo</div>
+                    <div id="alerta-baixos-num" class="text-3xl font-extrabold mt-1">0</div>
+                </div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+                <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-sm sm:text-base font-extrabold">Itens em Alerta de Reposição</h2>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="app.copyReorderList()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Copiar Lista</button>
+                        <button type="button" onclick="app.saveReorderPdf()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 text-white">Salvar PDF</button>
+                    </div>
+                </div>
+                <div class="table-scroll overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] font-extrabold uppercase text-slate-500">
+                                <th class="py-3 px-4">Código</th>
+                                <th class="py-3 px-4">Produto</th>
+                                <th class="py-3 px-3 text-center">Saldo</th>
+                                <th class="py-3 px-3 text-center">Mínimo</th>
+                                <th class="py-3 px-3 text-center">Sugestão</th>
+                                <th class="py-3 px-4 text-right">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-alertas" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs sm:text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+                <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-sm sm:text-base font-extrabold">Produtos com Mais Saídas</h2>
+                    <div class="flex items-center gap-2 text-xs">
+                        <select id="ranking-period" onchange="app.renderRanking(); app.persistTabState();" class="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold">
+                            <option value="ALL">Todo o período</option>
+                            <option value="7">Últimos 7 dias</option>
+                            <option value="30">Últimos 30 dias</option>
+                        </select>
+                        <select id="ranking-sort" onchange="app.renderRanking(); app.persistTabState();" class="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold">
+                            <option value="qty">Maior quantidade</option>
+                            <option value="count">Mais requisições</option>
+                            <option value="share">Maior participação (%)</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="ranking-container" class="p-4 space-y-3"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal: Novo / Editar Item -->
+    <div id="modal-item" class="hidden modal-backdrop">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 id="modal-item-title" class="text-base font-extrabold">Cadastrar Peça / Material</h3>
+                <button type="button" onclick="app.closeItemModal()" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+            </div>
+            <form onsubmit="app.handleItemSubmit(event)" class="space-y-3 text-sm">
+                <input type="hidden" id="item-edit-id">
+                <div class="grid grid-cols-2 gap-3">
+                    <input id="item-code" type="text" required placeholder="Código *" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    <input id="item-unit" type="text" value="UN" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                </div>
+                <input id="item-name" type="text" required placeholder="Descrição *" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <div class="grid grid-cols-2 gap-3">
+                    <input id="item-group" type="text" placeholder="Grupo" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    <input id="item-location" type="text" placeholder="Localização" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <input id="item-qty" type="number" step="any" min="0" value="0" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono">
+                    <input id="item-min" type="number" step="any" min="0" value="5" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono">
+                    <input id="item-cost" type="number" step="any" min="0" value="0" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="app.closeItemModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Salvar Item</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Entrada -->
+    <div id="modal-entrada" class="hidden modal-backdrop">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold">Entrada / Reposição</h3>
+                <button type="button" onclick="app.closeEntradaModal()" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+            </div>
+            <form onsubmit="app.handleEntradaSubmit(event)" class="space-y-3 text-sm">
+                <input type="hidden" id="entrada-item-id">
+                <p id="entrada-item-label" class="text-xs font-semibold bg-slate-50 dark:bg-slate-800 p-3 rounded-xl"></p>
+                <input id="entrada-qty" type="number" step="any" min="0.01" required class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono">
+                <input id="entrada-doc" type="text" placeholder="NF / Observação" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="app.closeEntradaModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white">Confirmar Entrada</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Etiqueta QR Code -->
+    <div id="modal-qr-label" class="hidden modal-backdrop">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl text-center">
+            <div class="flex items-center justify-between text-left">
+                <div>
+                    <h3 class="text-sm font-extrabold">Etiqueta QR Code</h3>
+                    <p id="qr-label-title" class="text-xs text-slate-500 font-mono">CÓDIGO</p>
+                </div>
+                <button type="button" onclick="app.closeQrLabelModal()" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+            </div>
+            <div class="bg-white p-3 rounded-xl border border-slate-200 inline-block mx-auto">
+                <img id="qr-label-img" alt="QR Code do item" class="w-48 h-48 object-contain" onerror="this.classList.add('hidden')">
+            </div>
+            <p id="qr-label-url" class="text-[11px] font-mono text-slate-500 break-all bg-slate-50 dark:bg-slate-800 p-2 rounded-xl"></p>
+            <div class="flex justify-center gap-2">
+                <button type="button" onclick="app.copyQrLabelLink()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800">Copiar Link</button>
+                <button type="button" onclick="app.printQrLabel()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950">Imprimir</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Sincronização Webhook -->
+    <div id="modal-sync" class="hidden modal-backdrop">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold">Sincronização PC ↔ Mobile QR</h3>
+                <button type="button" onclick="app.closeSyncModal()" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">✕</button>
+            </div>
+            <form onsubmit="app.saveSyncConfig(event)" class="space-y-3 text-xs">
+                <input id="sync-webhook-url" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono">
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="app.closeSyncModal()" class="px-4 py-2 rounded-xl font-bold bg-slate-100 dark:bg-slate-800">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl font-bold bg-sky-600 text-white">Salvar e Buscar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'almoxarifado_manutencao_v3';
+const SYNC_KEY = 'mro_almox_v2_sync';
+const DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbwfzLJoQ1GIc6pfsGmtbXhk0JtmmaTrMT_dwRYaNPzp7zAL1u6QW4CccmRgFUjC50TI/exec';
+const COOKIE_PREFIX = 'almox_mro_';
+        const COOKIE_ACTIVE_TAB_NAME = `${COOKIE_PREFIX}active_tab`;
+        const COOKIE_THEME_NAME = `${COOKIE_PREFIX}theme`;
+
+        const app = {
+            activeTab: 'estoque',
+            deleteConfirmId: null,
+            deleteConfirmTimer: null,
+            data: { items: [], exits: [], pendingRequests: [] },
+            syncConfig: { webhookUrl: '' },
+            nfDraftRows: [],
+            _labelUrl: '',
+            _pollTimer: null,
+
+            init() {
+                this.initTheme();
+                this.loadData();
+                this.restoreTab();
+                this.renderAll();
+                this.switchTab(this.activeTab);
+                this.bindShortcuts();
+                this.pullRemoteRequests(false);
+                this.startPolling();
+            },
+
+            esc(str) {
+                return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+            },
+
+            byId(id) {
+                return document.getElementById(id);
+            },
+
+            setCookie(name, value, days = 30) {
+                try { document.cookie = `${name}=${encodeURIComponent(String(value ?? ''))}; max-age=${days * 86400}; path=/; SameSite=Lax`; } catch {}
+            },
+
+            getCookie(name) {
+                try {
+                    const target = `${name}=`;
+                    for (const part of (document.cookie || '').split(';')) {
+                        const t = part.trim();
+                        if (t.indexOf(target) === 0) return decodeURIComponent(t.slice(target.length));
+                    }
+                } catch {}
+                return '';
+            },
+
+            initTheme() {
+                const t = this.getCookie(COOKIE_THEME_NAME) || localStorage.getItem(COOKIE_THEME_NAME) || 'light';
+                document.documentElement.classList.toggle('dark', t === 'dark');
+            },
+
+            toggleTheme() {
+                const isDark = document.documentElement.classList.toggle('dark');
+                const next = isDark ? 'dark' : 'light';
+                this.setCookie(COOKIE_THEME_NAME, next, 365);
+                try { localStorage.setItem(COOKIE_THEME_NAME, next); } catch {}
+            },
+
+            loadData() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (raw) {
+                        const p = JSON.parse(raw);
+                        this.data.items = Array.isArray(p.items) ? p.items : [];
+                        this.data.exits = Array.isArray(p.exits) ? p.exits : [];
+                        this.data.pendingRequests = Array.isArray(p.pendingRequests) ? p.pendingRequests : [];
+                    }
+                    const sRaw = localStorage.getItem(SYNC_KEY);
+                    if (sRaw) this.syncConfig = { ...this.syncConfig, ...JSON.parse(sRaw) };
+                    if (!this.syncConfig.webhookUrl && DEFAULT_WEBHOOK_URL) {
+                        this.syncConfig.webhookUrl = DEFAULT_WEBHOOK_URL;
+                    }
+                } catch {}
+                this.updateSyncHint();
+            },
+
+            save() {
+                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data)); } catch {}
+            },
+
+            async syncCatalogToRemote(showToast = false) {
+                if (!this.syncConfig.webhookUrl) return;
+                try {
+                    const payload = {
+                        action: 'sync_catalog',
+                        items: (this.data.items || []).map(it => ({
+                            id: it.id || '',
+                            code: it.code || '',
+                            name: it.name || '',
+                            unit: it.unit || 'UN',
+                            location: it.location || '',
+                            group: it.group || 'GERAL'
+                        }))
+                    };
+                    await fetch(this.syncConfig.webhookUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (showToast) this.toast(`Catálogo enviado (${payload.items.length} itens).`);
+                } catch {
+                    if (showToast) this.toast('Falha ao enviar catálogo.', true);
+                }
+            },
+
+            restoreTab() {
+                const t = this.getCookie(COOKIE_ACTIVE_TAB_NAME);
+                if (['estoque', 'saidas', 'alertas'].includes(t)) this.activeTab = t;
+            },
+
+            persistTabState() {
+                this.setCookie(COOKIE_ACTIVE_TAB_NAME, this.activeTab, 30);
+            },
+
+            switchTab(tab) {
+                this.activeTab = ['estoque', 'saidas', 'alertas'].includes(tab) ? tab : 'estoque';
+                this.persistTabState();
+                document.querySelectorAll('.module-sec').forEach(s => s.classList.toggle('hidden', s.id !== `sec-${this.activeTab}`));
+                document.querySelectorAll('.nav-tab').forEach(b => {
+                    const active = b.getAttribute('data-tab') === this.activeTab;
+                    b.classList.toggle('border-amber-500', active);
+                    b.classList.toggle('text-amber-600', active);
+                    b.classList.toggle('border-transparent', !active);
+                });
+                if (this.activeTab === 'saidas') this.renderSaidaOptions();
+                if (this.activeTab === 'alertas') { this.renderAlertas(); this.renderRanking(); }
+                if (window.lucide) lucide.createIcons();
+            },
+
+            getStatus(item) {
+                const qty = Number(item.qty || 0);
+                const min = Number(item.minQty ?? item.min ?? 0);
+                if (qty <= 0) return 'ZERADO';
+                if (qty <= min) return 'BAIXO';
+                return 'NORMAL';
+            },
+
+            getAlerts() { return this.data.items.filter(i => this.getStatus(i) !== 'NORMAL'); },
+            formatCurrency(v) { return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); },
+            formatDate(iso) { try { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch { return iso; } },
+
+            renderAll() {
+                this.renderGroups();
+                this.renderKpis();
+                this.renderEstoque();
+                this.renderPendingRequests();
+                this.renderSaidas();
+                this.renderAlertas();
+                this.renderRanking();
+                document.getElementById('count-estoque').textContent = this.data.items.length;
+                document.getElementById('count-pendentes').textContent = this.data.pendingRequests.length;
+                document.getElementById('count-saidas').textContent = this.data.exits.length;
+                document.getElementById('count-alertas').textContent = this.getAlerts().length;
+                if (window.lucide) lucide.createIcons();
+            },
+
+            renderGroups() {
+                const sel = document.getElementById('filter-group-estoque');
+                if (!sel) return;
+                const cur = sel.value || 'ALL';
+                const groups = Array.from(new Set(this.data.items.map(i => String(i.group || 'GERAL').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+                sel.innerHTML = `<option value="ALL">Todos os Grupos</option>` + groups.map(g => `<option value="${this.esc(g)}">${this.esc(g)}</option>`).join('');
+                if (groups.includes(cur)) sel.value = cur;
+            },
+
+            renderKpis() {
+                const total = this.data.items.reduce((a, i) => a + Number(i.qty || 0) * Number(i.cost || 0), 0);
+                document.getElementById('kpi-total-itens').textContent = this.data.items.length;
+                document.getElementById('kpi-valor-estoque').textContent = this.formatCurrency(total);
+                document.getElementById('kpi-estoque-baixo').textContent = this.data.items.filter(i => this.getStatus(i) === 'BAIXO').length;
+                document.getElementById('kpi-estoque-zerado').textContent = this.data.items.filter(i => this.getStatus(i) === 'ZERADO').length;
+            },
+
+            renderEstoque() {
+                const tbody = document.getElementById('tbody-estoque');
+                if (!tbody) return;
+                const q = (document.getElementById('search-estoque')?.value || '').toLowerCase().trim();
+                const g = document.getElementById('filter-group-estoque')?.value || 'ALL';
+                const stFilter = document.getElementById('filter-status-estoque')?.value || 'ALL';
+                const list = this.data.items.filter(item => {
+                    const st = this.getStatus(item);
+                    if (stFilter !== 'ALL' && st !== stFilter) return false;
+                    if (g !== 'ALL' && String(item.group || 'GERAL') !== g) return false;
+                    if (!q) return true;
+                    return `${item.code} ${item.name} ${item.group || ''} ${item.location || ''}`.toLowerCase().includes(q);
+                });
+                if (!list.length) {
+                    tbody.innerHTML = `<tr><td colspan="8" class="py-10 px-4 text-center text-sm text-slate-500">Nenhum item encontrado.</td></tr>`;
+                    return;
+                }
+                tbody.innerHTML = list.map(item => {
+                    const st = this.getStatus(item);
+                    const badge = st === 'ZERADO' ? 'bg-rose-500/15 text-rose-600' : st === 'BAIXO' ? 'bg-amber-500/15 text-amber-600' : 'bg-emerald-500/15 text-emerald-600';
+                    return `
+                        <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                            <td class="py-3 px-4 font-mono text-xs font-bold">${this.esc(item.code)}</td>
+                            <td class="py-3 px-4"><div class="font-semibold">${this.esc(item.name)}</div><div class="text-[11px] text-slate-400">${this.esc(item.unit || 'UN')}</div></td>
+                            <td class="py-3 px-3 text-xs"><div>${this.esc(item.group || 'GERAL')}</div><div class="text-slate-400">${this.esc(item.location || '-')}</div></td>
+                            <td class="py-3 px-3 text-center font-mono font-extrabold">${Number(item.qty || 0)}</td>
+                            <td class="py-3 px-3 text-center font-mono text-xs text-slate-500">${Number(item.minQty ?? item.min ?? 0)}</td>
+                            <td class="py-3 px-3 text-right font-mono text-xs">${this.formatCurrency(item.cost)}</td>
+                            <td class="py-3 px-3 text-center"><span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${badge}">${st}</span></td>
+                            <td class="py-3 px-4 text-right whitespace-nowrap">
+                                <button type="button" onclick="app.openEntradaModal('${item.id}')" class="px-2 py-1 rounded-lg text-xs font-bold bg-emerald-600/15 text-emerald-700">+ Ent.</button>
+                                <button type="button" onclick="app.goToSaidaWithItem('${item.id}')" class="px-2 py-1 rounded-lg text-xs font-bold bg-blue-600/15 text-blue-700">Saída</button>
+                                <button type="button" onclick="app.openQrLabelModal('${item.id}')" class="px-2 py-1 rounded-lg text-xs font-bold bg-amber-500/15 text-amber-700">QR</button>
+                                <button type="button" onclick="app.openEditItemModal('${item.id}')" class="px-2 py-1 rounded-lg text-xs font-bold bg-slate-100 dark:bg-slate-800">Editar</button>
+                            </td>
+                        </tr>`;
+                }).join('');
+            },
+
+            goToEstoqueWithFilter(g, st, q) {
+                document.getElementById('filter-group-estoque').value = g;
+                document.getElementById('filter-status-estoque').value = st;
+                document.getElementById('search-estoque').value = q;
+                this.switchTab('estoque');
+                this.renderEstoque();
+            },
+            filterZeroItems() { this.goToEstoqueWithFilter('ALL', 'ZERADO', ''); },
+            clearFilters() { this.goToEstoqueWithFilter('ALL', 'ALL', ''); },
+
+            goToSaidaWithItem(itemId) {
+                this.switchTab('saidas');
+                this.renderSaidaOptions();
+                const sel = document.getElementById('saida-item-id');
+                if (sel) { sel.value = itemId; this.updateSaidaSaldoInfo(); }
+            },
+
+            renderSaidaOptions() {
+                const sel = document.getElementById('saida-item-id');
+                if (!sel) return;
+                const q = (document.getElementById('saida-item-filter')?.value || '').toLowerCase().trim();
+                const list = this.data.items.filter(i => !q || `${i.code} ${i.name}`.toLowerCase().includes(q));
+                sel.innerHTML = (list.length ? list : this.data.items).map(i => `<option value="${i.id}">[${this.esc(i.code)}] ${this.esc(i.name)} (${i.qty})</option>`).join('');
+                this.updateSaidaSaldoInfo();
+            },
+
+            updateSaidaSaldoInfo() {
+                const it = this.data.items.find(i => i.id === document.getElementById('saida-item-id')?.value);
+                const el = document.getElementById('saida-saldo-info');
+                if (el) el.textContent = it ? `Saldo disponível: ${it.qty} ${it.unit || 'UN'} • Local: ${it.location || '-'}` : '';
+            },
+
+            handleSaidaSubmit(e) {
+                e.preventDefault();
+                const item = this.data.items.find(i => i.id === document.getElementById('saida-item-id').value);
+                const qty = Number(document.getElementById('saida-qty').value || 0);
+                if (!item || qty <= 0 || Number(item.qty || 0) < qty) return this.toast('Saldo insuficiente ou item inválido.', true);
+                item.qty = Number(item.qty) - qty;
+                this.data.exits.unshift({ id: `exit_${Date.now()}`, date: new Date().toISOString(), itemId: item.id, code: item.code, name: item.name, unit: item.unit || 'UN', qty, os: document.getElementById('saida-os').value.trim() || 'S/N', requester: document.getElementById('saida-solicitante').value.trim() || 'Manutenção' });
+                document.getElementById('saida-qty').value = '';
+                this.save(); this.renderAll(); this.toast('Saída registrada!');
+            },
+
+            revertSaida(exitId) {
+                const idx = this.data.exits.findIndex(x => x.id === exitId);
+                if (idx === -1) return;
+                const ex = this.data.exits[idx];
+                const item = this.data.items.find(i => i.id === ex.itemId || i.code === ex.code);
+                if (item) item.qty = Number(item.qty || 0) + Number(ex.qty || 0);
+                this.data.exits.splice(idx, 1);
+                this.save(); this.renderAll(); this.toast('Saída estornada.');
+            },
+
+            renderSaidas() {
+                const tbody = document.getElementById('tbody-saidas');
+                if (!tbody) return;
+                if (!this.data.exits.length) { tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-500">Nenhuma saída registrada.</td></tr>`; return; }
+                tbody.innerHTML = this.data.exits.map(ex => `
+                    <tr>
+                        <td class="py-3 px-4 font-mono text-xs text-slate-500">${this.esc(this.formatDate(ex.date))}</td>
+                        <td class="py-3 px-3"><div class="font-bold text-xs text-amber-600">[${this.esc(ex.code)}]</div><div>${this.esc(ex.name)}</div></td>
+                        <td class="py-3 px-3 text-center font-mono font-bold text-blue-600">${Number(ex.qty)} ${this.esc(ex.unit)}</td>
+                        <td class="py-3 px-3 text-xs">${this.esc(ex.os)} • ${this.esc(ex.requester)}</td>
+                        <td class="py-3 px-4 text-right"><button type="button" onclick="app.revertSaida('${ex.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-500/10 text-rose-600">Estornar</button></td>
+                    </tr>`).join('');
+            },
+
+            renderAlertas() {
+                const alerts = this.getAlerts();
+                document.getElementById('alerta-zerados-num').textContent = alerts.filter(i => this.getStatus(i) === 'ZERADO').length;
+                document.getElementById('alerta-baixos-num').textContent = alerts.filter(i => this.getStatus(i) === 'BAIXO').length;
+                const tbody = document.getElementById('tbody-alertas');
+                if (!tbody) return;
+                if (!alerts.length) { tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-emerald-600 font-semibold">Sem alertas.</td></tr>`; return; }
+                tbody.innerHTML = alerts.map(item => {
+                    const sug = Math.max(1, Number(item.minQty ?? item.min ?? 5) * 2 - Number(item.qty || 0));
+                    return `<tr><td class="py-3 px-4 font-mono text-xs font-bold">${this.esc(item.code)}</td><td class="py-3 px-4 font-semibold">${this.esc(item.name)}</td><td class="py-3 px-3 text-center font-mono">${item.qty}</td><td class="py-3 px-3 text-center font-mono">${item.minQty ?? item.min ?? 0}</td><td class="py-3 px-3 text-center font-mono text-blue-600">+${sug}</td><td class="py-3 px-4 text-right"><button type="button" onclick="app.openEntradaModal('${item.id}', ${sug})" class="px-3 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white">Repor</button></td></tr>`;
+                }).join('');
+            },
+
+            renderRanking() {
+                const el = document.getElementById('ranking-container');
+                if (!el) return;
+                const map = new Map();
+                this.data.exits.forEach(ex => {
+                    const k = ex.code || ex.name;
+                    const cur = map.get(k) || { code: ex.code, name: ex.name, unit: ex.unit || 'UN', qty: 0, count: 0 };
+                    cur.qty += Number(ex.qty || 0); cur.count += 1; map.set(k, cur);
+                });
+                const rows = Array.from(map.values()).sort((a, b) => b.qty - a.qty).slice(0, 10);
+                el.innerHTML = rows.length ? rows.map((r, i) => `<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 flex justify-between text-xs"><span><strong>#${i + 1}</strong> [${this.esc(r.code)}] ${this.esc(r.name)}</span><span class="font-mono font-bold text-blue-600">${r.qty} ${this.esc(r.unit)} (${r.count} req.)</span></div>`).join('') : '<p class="text-xs text-slate-500">Sem saídas no período.</p>';
+            },
+
+            // Modais Item & Entrada
+            openNewItemModal() { document.getElementById('item-edit-id').value = ''; document.getElementById('modal-item').classList.remove('hidden'); },
+            openEditItemModal(id) {
+                const it = this.data.items.find(x => x.id === id); if (!it) return;
+                document.getElementById('item-edit-id').value = it.id;
+                document.getElementById('item-code').value = it.code;
+                document.getElementById('item-unit').value = it.unit || 'UN';
+                document.getElementById('item-name').value = it.name;
+                document.getElementById('item-group').value = it.group || 'GERAL';
+                document.getElementById('item-location').value = it.location || '';
+                document.getElementById('item-qty').value = it.qty || 0;
+                document.getElementById('item-min').value = it.minQty ?? it.min ?? 5;
+                document.getElementById('item-cost').value = it.cost || 0;
+                document.getElementById('modal-item').classList.remove('hidden');
+            },
+            closeItemModal() { document.getElementById('modal-item').classList.add('hidden'); },
+            handleItemSubmit(e) {
+                e.preventDefault();
+                const editId = document.getElementById('item-edit-id').value;
+                const payload = { code: document.getElementById('item-code').value.trim(), unit: (document.getElementById('item-unit').value || 'UN').toUpperCase(), name: document.getElementById('item-name').value.trim(), group: (document.getElementById('item-group').value || 'GERAL').toUpperCase(), location: (document.getElementById('item-location').value || '-').toUpperCase(), qty: Number(document.getElementById('item-qty').value || 0), minQty: Number(document.getElementById('item-min').value || 0), cost: Number(document.getElementById('item-cost').value || 0) };
+                if (editId) { const i = this.data.items.findIndex(x => x.id === editId); if (i !== -1) this.data.items[i] = { ...this.data.items[i], ...payload }; }
+                else this.data.items.unshift({ id: `item_${Date.now()}`, ...payload });
+                this.save(); this.closeItemModal(); this.renderAll(); this.toast('Item salvo!');
+            },
+            openEntradaModal(id, sug = 1) {
+                const it = this.data.items.find(x => x.id === id); if (!it) return;
+                document.getElementById('entrada-item-id').value = it.id;
+                document.getElementById('entrada-item-label').textContent = `[${it.code}] ${it.name} • Saldo: ${it.qty}`;
+                document.getElementById('entrada-qty').value = sug;
+                document.getElementById('modal-entrada').classList.remove('hidden');
+            },
+            closeEntradaModal() { document.getElementById('modal-entrada').classList.add('hidden'); },
+            handleEntradaSubmit(e) {
+                e.preventDefault();
+                const it = this.data.items.find(x => x.id === document.getElementById('entrada-item-id').value);
+                const qty = Number(document.getElementById('entrada-qty').value || 0);
+                if (!it || qty <= 0) return;
+                it.qty = Number(it.qty || 0) + qty;
+                this.save(); this.closeEntradaModal(); this.renderAll(); this.toast('Entrada registrada!');
+            },
+
+            // QR Label
+            openQrLabelModal(id) {
+                const it = this.data.items.find(x => x.id === id); if (!it) return;
+                const base = window.location.pathname.replace(/[^/]*$/, '');
+                const url = `${window.location.origin}${base}mobile-qr.html?req=${encodeURIComponent(it.code)}`;
+                this._labelUrl = url;
+                document.getElementById('qr-label-title').textContent = `[${it.code}] ${it.name}`;
+                document.getElementById('qr-label-url').textContent = url;
+                const img = document.getElementById('qr-label-img');
+                img.classList.remove('hidden');
+                img.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(url)}`;
+                document.getElementById('modal-qr-label').classList.remove('hidden');
+            },
+            closeQrLabelModal() { document.getElementById('modal-qr-label').classList.add('hidden'); },
+            copyQrLabelLink() { const ta = document.createElement('textarea'); ta.value = this._labelUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); this.toast('Link copiado!'); },
+            printQrLabel() {
+                const w = window.open('', '_blank', 'width=400,height=480'); if (!w) return;
+                w.document.write(`<html><body style="font-family:sans-serif;text-align:center;padding:24px;"><h3>${this.esc(document.getElementById('qr-label-title').textContent)}</h3><img src="https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(this._labelUrl)}" style="width:220px;height:220px;"><p style="font-size:11px;word-break:break-all;">${this.esc(this._labelUrl)}</p><script>window.onload=()=>window.print();<\/script></body></html>`);
+                w.document.close();
+            },
+
+            // Sync & Pendentes
+            updateSyncHint() {
+                const el = document.getElementById('sync-webhook-hint');
+                if (el) el.innerHTML = this.syncConfig.webhookUrl ? `Conectado ao Webhook: <span class="font-mono text-emerald-600">${this.esc(this.syncConfig.webhookUrl)}</span>` : `Modo local/offline. Configure a URL do Apps Script em <strong>Sincronizar</strong>.`;
+            },
+            openSyncModal() { document.getElementById('sync-webhook-url').value = this.syncConfig.webhookUrl || ''; document.getElementById('modal-sync').classList.remove('hidden'); },
+            closeSyncModal() { document.getElementById('modal-sync').classList.add('hidden'); },
+            async saveSyncConfig(e) {
+                e.preventDefault();
+                this.syncConfig.webhookUrl = document.getElementById('sync-webhook-url').value.trim();
+                try { localStorage.setItem(SYNC_KEY, JSON.stringify(this.syncConfig)); } catch {}
+                this.updateSyncHint(); this.closeSyncModal(); this.startPolling();
+                await this.syncCatalogToRemote(false);
+                await this.pullRemoteRequests(true);
+            },
+            startPolling() { clearInterval(this._pollTimer); if (this.syncConfig.webhookUrl) this._pollTimer = setInterval(() => this.pullRemoteRequests(false), 15000); },
+            async pullRemoteRequests(showToast = false) {
+                if (!this.syncConfig.webhookUrl) { if (showToast) this.toast('Configure o Webhook primeiro.', true); return; }
+                try {
+                    const sep = this.syncConfig.webhookUrl.includes('?') ? '&' : '?';
+                    const res = await fetch(`${this.syncConfig.webhookUrl}${sep}action=list_requests`);
+                    const json = await res.json();
+                    const decided = new Set((this.data.decidedRequestIds || []).map(String));
+                    const map = new Map(
+                        (this.data.pendingRequests || [])
+                            .filter(r => r && r.id && !decided.has(String(r.id)))
+                            .map(r => [String(r.id), r])
+                    );
+                    (json.requests || []).forEach(r => {
+                        if (!r || !r.id) return;
+                        const id = String(r.id);
+                        if (decided.has(id) || (r.status && String(r.status).toUpperCase() !== 'PENDENTE')) return;
+                        const codeRaw = String(r.code ?? '').trim();
+                        const nameStr = String(r.name || '');
+                        const codeMatchInName = nameStr.match(/\b(0\d{3,})\b/);
+                        const normalizedCode = (codeRaw && !codeRaw.startsWith('0') && codeMatchInName && codeMatchInName[1].endsWith(codeRaw))
+                            ? codeMatchInName[1]
+                            : codeRaw;
+                        if (!map.has(id)) map.set(id, { ...r, id, code: normalizedCode, synced: true });
+                    });
+                    this.data.pendingRequests = Array.from(map.values());
+                    this.save(); this.renderAll();
+                    if (showToast) this.toast('Requisições atualizadas.');
+                } catch { if (showToast) this.toast('Falha ao buscar requisições.', true); }
+            },
+            markRequestDecided(id) {
+                const target = String(id ?? '').trim();
+                if (!target) return;
+                this.data.decidedRequestIds = Array.from(new Set([...(this.data.decidedRequestIds || []).map(String), target]));
+                this.data.pendingRequests = (this.data.pendingRequests || []).filter(r => String(r.id) !== target);
+            },
+            async notifyRemoteStatus(id, status) {
+                if (!this.syncConfig.webhookUrl || !id) return;
+                this.markRequestDecided(id);
+                try {
+                    await fetch(this.syncConfig.webhookUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'update_status', id: String(id), status })
+                    });
+                } catch {}
+            },
+            renderPendingRequests() {
+                const el = document.getElementById('pending-requests-container');
+                if (!el) return;
+                if (!this.data.pendingRequests.length) { el.innerHTML = `<p class="text-xs text-slate-500">Nenhuma requisição pendente de aprovação.</p>`; return; }
+                el.innerHTML = this.data.pendingRequests.map(r => `
+                    <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div><strong>[${this.esc(r.code)}]</strong> ${this.esc(r.name)} <span class="font-mono text-blue-600">${r.qty} ${this.esc(r.unit || 'UN')}</span> • ${this.esc(r.localUso || '-')} • ${this.esc(r.quemPegou || '-')}</div>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="app.approvePendingRequest('${this.esc(r.id)}')" class="px-3 py-1.5 rounded-xl font-bold bg-emerald-600 text-white">Aprovar</button>
+                            <button type="button" onclick="app.rejectPendingRequest('${this.esc(r.id)}')" class="px-3 py-1.5 rounded-xl font-bold bg-rose-500/15 text-rose-600">Recusar</button>
+                        </div>
+                    </div>`).join('');
+            },
+            approvePendingRequest(id) {
+                const idx = this.data.pendingRequests.findIndex(r => String(r.id) === String(id)); if (idx === -1) return;
+                const req = this.data.pendingRequests[idx];
+                const reqCodeRaw = String(req.code ?? '').trim().toLowerCase();
+                const it = this.data.items.find(i => String(i.code ?? '').trim().toLowerCase() === reqCodeRaw);
+                const reqQty = Number(req.qty || 0);
+                if (!it) return this.toast(`Item [${req.code || '?'}] não encontrado no estoque do PC.`, true);
+                if (!Number.isFinite(reqQty) || reqQty <= 0) return this.toast('Quantidade inválida na requisição.', true);
+                if (Number(it.qty || 0) < reqQty) return this.toast(`Saldo insuficiente para [${it.code}] (saldo: ${it.qty}).`, true);
+                it.qty = Number(it.qty || 0) - reqQty;
+                this.data.exits.unshift({ id: `exit_${Date.now()}`, date: new Date().toISOString(), itemId: it.id, code: it.code, name: it.name, unit: it.unit || 'UN', qty: reqQty, os: req.localUso || 'QR', requester: req.quemPegou || 'Mobile-QR' });
+                this.markRequestDecided(req.id);
+                this.save(); this.renderAll();
+                this.notifyRemoteStatus(req.id, 'APROVADA');
+                this.toast(`Requisição de [${it.code}] aprovada e baixada!`);
+            },
+            rejectPendingRequest(id) {
+                this.markRequestDecided(id);
+                this.save(); this.renderAll();
+                this.notifyRemoteStatus(id, 'RECUSADA');
+                this.toast('Recusada.');
+            },
+            renderPendingRequests() {
+                const el = document.getElementById('pending-requests-container');
+                if (!el) return;
+                if (!this.data.pendingRequests.length) { el.innerHTML = `<p class="text-xs text-slate-500">Nenhuma requisição pendente de aprovação.</p>`; return; }
+                el.innerHTML = this.data.pendingRequests.map(r => `
+                    <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div><strong>[${this.esc(r.code)}]</strong> ${this.esc(r.name)} <span class="font-mono text-blue-600">${r.qty} ${this.esc(r.unit || 'UN')}</span> • ${this.esc(r.localUso || '-')} • ${this.esc(r.quemPegou || '-')}</div>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="app.approvePendingRequest('${this.esc(r.id)}')" class="px-3 py-1.5 rounded-xl font-bold bg-emerald-600 text-white">Aprovar</button>
+                            <button type="button" onclick="app.rejectPendingRequest('${this.esc(r.id)}')" class="px-3 py-1.5 rounded-xl font-bold bg-rose-500/15 text-rose-600">Recusar</button>
+                        </div>
+                    </div>`).join('');
+            },
+            approvePendingRequest(id) {
+                const idx = this.data.pendingRequests.findIndex(r => r.id === id); if (idx === -1) return;
+                const req = this.data.pendingRequests[idx];
+                const reqCodeRaw = String(req.code ?? '').trim().toLowerCase();
+                const it = this.data.items.find(i => String(i.code ?? '').trim().toLowerCase() === reqCodeRaw);
+                const reqQty = Number(req.qty || 0);
+                if (!it) return this.toast(`Item [${req.code || '?'}] não encontrado no estoque do PC.`, true);
+                if (!Number.isFinite(reqQty) || reqQty <= 0) return this.toast('Quantidade inválida na requisição.', true);
+                if (Number(it.qty || 0) < reqQty) return this.toast(`Saldo insuficiente para [${it.code}] (saldo: ${it.qty}).`, true);
+                it.qty = Number(it.qty || 0) - reqQty;
+                this.data.exits.unshift({ id: `exit_${Date.now()}`, date: new Date().toISOString(), itemId: it.id, code: it.code, name: it.name, unit: it.unit || 'UN', qty: reqQty, os: req.localUso || 'QR', requester: req.quemPegou || 'Mobile-QR' });
+                this.data.pendingRequests.splice(idx, 1);
+                this.save(); this.renderAll(); this.toast(`Requisição de [${it.code}] aprovada e baixada!`);
+            },
+            rejectPendingRequest(id) { this.data.pendingRequests = this.data.pendingRequests.filter(r => r.id !== id); this.save(); this.renderAll(); this.toast('Recusada.'); },
+
+            // NF & Backup
+            toggleNfCadastro() {
+                const p = document.getElementById('nf-cadastro-panel');
+                p.classList.toggle('hidden');
+                if (!p.classList.contains('hidden') && !this.nfDraftRows.length) { this.nfDraftRows = [{ rowId: `r_${Date.now()}`, code: '', name: '', group: 'GERAL', location: '', unit: 'UN', qty: 1, cost: 0 }]; this.renderNfRows(); }
+            },
+            addNfRow() { this.nfDraftRows.push({ rowId: `r_${Date.now()}_${Math.random()}`, code: '', name: '', group: 'GERAL', location: '', unit: 'UN', qty: 1, cost: 0 }); this.renderNfRows(); },
+            renderNfRows() {
+                document.getElementById('nf-items-tbody').innerHTML = this.nfDraftRows.map(r => `<tr><td><input class="nf-c w-20 px-2 py-1 border rounded" value="${this.esc(r.code)}"></td><td><input class="nf-n w-44 px-2 py-1 border rounded" value="${this.esc(r.name)}"></td><td><input class="nf-g w-24 px-2 py-1 border rounded" value="${this.esc(r.group)}"></td><td><input class="nf-l w-20 px-2 py-1 border rounded" value="${this.esc(r.location)}"></td><td><input class="nf-u w-12 px-2 py-1 border rounded text-center" value="${this.esc(r.unit)}"></td><td><input type="number" class="nf-q w-16 px-2 py-1 border rounded text-center" value="${r.qty}"></td><td><input type="number" step="any" class="nf-p w-20 px-2 py-1 border rounded text-right" value="${r.cost}"></td><td>—</td></tr>`).join('');
+            },
+            saveNfCadastro() {
+                const nf = (this.byId('nf-numero')?.value || '').trim();
+                const sum = Boolean(this.byId('nf-sum-existing')?.checked);
+                const trs = Array.from(document.querySelectorAll('#nf-items-tbody tr'));
+                trs.forEach((tr, idx) => {
+                    const code = (tr.querySelector('.nf-c')?.value || '').trim();
+                    const name = (tr.querySelector('.nf-n')?.value || '').trim();
+                    const qty = Number(tr.querySelector('.nf-q')?.value || 0);
+                    if (!code || !name || qty <= 0) return;
+                    const ex = this.data.items.find(i => String(i.code).toLowerCase() === code.toLowerCase());
+                    if (ex) {
+                        ex.qty = sum ? Number(ex.qty || 0) + qty : qty;
+                        ex.name = name;
+                    } else {
+                        this.data.items.unshift({
+                            id: `nf_${Date.now()}_${idx}`,
+                            code,
+                            name,
+                            group: (tr.querySelector('.nf-g')?.value || 'GERAL').trim().toUpperCase(),
+                            location: (tr.querySelector('.nf-l')?.value || nf || '-').trim().toUpperCase(),
+                            unit: (tr.querySelector('.nf-u')?.value || 'UN').trim().toUpperCase(),
+                            qty,
+                            minQty: 3,
+                            cost: Number(tr.querySelector('.nf-p')?.value || 0)
+                        });
+                    }
+                });
+                this.save();
+                this.renderAll();
+                this.toast('NF salva!');
+            },
+            exportBackupJson() {
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(new Blob([JSON.stringify(this.data, null, 2)], { type: 'application/json' }));
+                a.download = 'backup-almoxarifado.json';
+                a.click();
+            },
+            importBackupJson(e) {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                const rd = new FileReader();
+                rd.onload = () => {
+                    try {
+                        const p = JSON.parse(rd.result);
+                        const d = p.data || p;
+                        if (Array.isArray(d.items)) {
+                            this.data.items = d.items;
+                            this.data.exits = d.exits || [];
+                            this.data.pendingRequests = d.pendingRequests || [];
+                            this.save();
+                            this.renderAll();
+                            this.syncCatalogToRemote(false);
+                            this.toast('Backup restaurado!');
+                        }
+                    } catch {
+                        this.toast('JSON inválido.', true);
+                    }
+                };
+                rd.readAsText(f);
+            },
+            copyToClipboard(text, message) {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                this.toast(message);
+            },
+            openPrintText(text) {
+                const w = window.open('', '_blank');
+                if (!w) return;
+                w.document.write(`<pre>${this.esc(text)}</pre><script>window.onload=()=>window.print();<\/script>`);
+                w.document.close();
+            },
+            saveSaidasPdf() { this.openPrintText(JSON.stringify(this.data.exits, null, 2)); },
+            copyReorderList() { this.copyToClipboard(this.getAlerts().map(i => `[${i.code}] ${i.name} (${i.qty})`).join('\n'), 'Lista copiada!'); },
+            saveReorderPdf() { this.openPrintText(this.getAlerts().map(i => `[${i.code}] ${i.name} (${i.qty})`).join('\n')); },
+
+            bindShortcuts() {
+                document.addEventListener('keydown', e => {
+                    if (e.key === 'Escape') { this.closeItemModal(); this.closeEntradaModal(); this.closeQrLabelModal(); this.closeSyncModal(); }
+                });
+            },
+            toast(msg, err = false) {
+                const box = document.getElementById('toast-box');
+                const el = document.createElement('div');
+                el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-bold ${err ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'}`;
+                el.textContent = msg; box.appendChild(el);
+                setTimeout(() => el.remove(), 2600);
+            }
+        };
+
+        window.addEventListener('DOMContentLoaded', () => app.init());
+    </script>
+</body>
+</html>
