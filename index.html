@@ -779,20 +779,23 @@ const COOKIE_PREFIX = 'almox_mro_';
             openQrLabelModal(id) {
                 const it = this.data.items.find(x => x.id === id); if (!it) return;
                 const base = window.location.pathname.replace(/[^/]*$/, '');
-                const url = `${window.location.origin}${base}mobile-qr.html?req=${encodeURIComponent(it.code)}`;
+                const url = `${window.location.origin}${base}mobile-qr.html?req=${encodeURIComponent(String(it.code ?? '').trim())}`;
+                const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=2&ecc=M&data=${encodeURIComponent(url)}`;
                 this._labelUrl = url;
+                this._labelQrSrc = qrSrc;
                 document.getElementById('qr-label-title').textContent = `[${it.code}] ${it.name}`;
                 document.getElementById('qr-label-url').textContent = url;
                 const img = document.getElementById('qr-label-img');
                 img.classList.remove('hidden');
-                img.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(url)}`;
+                img.src = qrSrc;
                 document.getElementById('modal-qr-label').classList.remove('hidden');
             },
             closeQrLabelModal() { document.getElementById('modal-qr-label').classList.add('hidden'); },
             copyQrLabelLink() { const ta = document.createElement('textarea'); ta.value = this._labelUrl; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); this.toast('Link copiado!'); },
             printQrLabel() {
                 const w = window.open('', '_blank', 'width=400,height=480'); if (!w) return;
-                w.document.write(`<html><body style="font-family:sans-serif;text-align:center;padding:24px;"><h3>${this.esc(document.getElementById('qr-label-title').textContent)}</h3><img src="https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(this._labelUrl)}" style="width:220px;height:220px;"><p style="font-size:11px;word-break:break-all;">${this.esc(this._labelUrl)}</p><script>window.onload=()=>window.print();<\/script></body></html>`);
+                const src = this._labelQrSrc || `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=2&ecc=M&data=${encodeURIComponent(this._labelUrl)}`;
+                w.document.write(`<html><body style="font-family:sans-serif;text-align:center;padding:24px;"><h3>${this.esc(document.getElementById('qr-label-title').textContent)}</h3><img src="${this.esc(src)}" style="width:3cm;height:3cm;object-fit:contain;"><p style="font-size:11px;word-break:break-all;">${this.esc(this._labelUrl)}</p><script>window.onload=()=>window.print();<\/script></body></html>`);
                 w.document.close();
             },
 
